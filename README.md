@@ -298,7 +298,10 @@ The app runs on [Railway](https://railway.com) as four services built from `infr
 - The Railway project is **not** connected to GitHub, so pushing does not deploy.
 - The backend needs `ENV=prod`, `APP_ORIGIN`, `DATABASE_URL` (asyncpg form), `HOST=::`, `PORT=8000` and `FORWARDED_ALLOW_IPS=*`.
 - The frontend needs `BACKEND_UPSTREAM`.
-- On a 1 GB plan, set `AGENT_IDLE_PROCESSES=0` on the agent so that only one call process exists at a time.
+- On a 1 GB plan, set `AGENT_IDLE_PROCESSES=0` on the agent so that no idle call process holds memory.
+- The agent only accepts a call that fits in its memory (about 300 MB per call, `AGENT_CALL_MEMORY_MB` to change it).
+  When it is full, a new caller sees "The agent did not join the call" instead of a call in progress being cut off.
+  More memory on the agent service means more calls at once.
 - The agent worker keeps trying to reach LiveKit through internet outages for about a day before it gives up.
 
 ## 🗂️ Project map
