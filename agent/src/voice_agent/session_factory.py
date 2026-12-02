@@ -1,5 +1,6 @@
 """Builds an AgentSession from a profile + settings. Contains no domain logic."""
 
+import logging
 from typing import Any
 
 from livekit.agents import AgentSession, tts
@@ -16,6 +17,8 @@ from voice_agent.providers.stt import build_stt
 from voice_agent.providers.tts import build_tts
 from voice_agent.providers.turn_detection import build_turn_detection
 from voice_agent.session_profiles import LATENCY_PROFILES
+
+log = logging.getLogger("session")
 
 
 def build_realtime_turn_handling(profile: AgentProfileSpec) -> TurnHandlingOptions:
@@ -71,10 +74,16 @@ def build_agent(
 
 
 def speak(session: AgentSession, text: str, *, interruptible: bool = True) -> None:
-    """Says `text`. A realtime session has no TTS, so the model is asked to say it in its own voice instead."""
-    if session.tts is not None:
-        session.say(text, allow_interruptions=interruptible)
-    else:
-        session.generate_reply(
-            instructions=f'Say this to the caller now, naturally and without adding anything: "{text}"'
-        )
+    """Says `text`. A realtime session has no TTS, so the model is asked to say it in its own voice instead.
+
+    Does nothing once the session is closing: the caller hung up before the greeting, or an error handler fired while
+    the call was ending. The framework raises there, which crashed the job and skipped the call's summary."""
+    try:
+        if session.tts is not None:
+            session.say(text, allow_interruptions=interruptible)
+        else:
+            session.generate_reply(
+                instructions=f'Say this to the caller now, naturally and without adding anything: "{text}"'
+            )
+    except RuntimeError as e:
+        log.warning("not speaking, the session has ended", extra={"error": str(e)})

@@ -16,6 +16,7 @@ from livekit.agents.voice import room_io
 from livekit.agents.worker import ServerEnvOption
 
 from voice_agent.backend_client import BackendClient
+from voice_agent.capacity import LOAD_THRESHOLD, worker_load
 from voice_agent.config import AgentSettings, get_settings
 from voice_agent.lifecycle.shutdown import finalize_call
 from voice_agent.lifecycle.summarizer import GeminiSummarizer
@@ -262,6 +263,8 @@ def worker_options() -> WorkerOptions:
         shutdown_process_timeout=60.0,  # summary generation must fit (default 10s is too short)
         num_idle_processes=idle_processes(),
         max_retry=MAX_RECONNECT_ATTEMPTS,
+        load_fnc=worker_load,  # memory as well as CPU: a call that does not fit is refused, not killed later
+        load_threshold=LOAD_THRESHOLD,
     )
 
 
