@@ -27,5 +27,5 @@ def test_unknown_fields_rejected():
 
 def test_contract_file_matches_model_and_validates_instances():
     schema = json.loads(CONTRACT.read_text())
-    assert schema == AgentProfileSpec.model_json_schema(), "run scripts_export_contracts.py"
+    assert schema == AgentProfileSpec.model_json_schema(), "run scripts/export_contracts.py"
     jsonschema.validate(AgentProfileSpec.model_validate(_profile()).model_dump(), schema)

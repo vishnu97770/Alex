@@ -9,6 +9,7 @@ from livekit.agents.voice.turn import TurnHandlingOptions
 
 from voice_agent.bilingual import BilingualAgent
 from voice_agent.config import AgentSettings
+from voice_agent.latency_profiles import LATENCY_PROFILES
 from voice_agent.profile.prompt_composer import RuntimeContext, compose_instructions
 from voice_agent.profile.schema import AgentProfileSpec
 from voice_agent.providers.live import build_realtime_model
@@ -16,7 +17,6 @@ from voice_agent.providers.llm import CALL_LLM_CONN_OPTIONS, build_llm
 from voice_agent.providers.stt import build_stt
 from voice_agent.providers.tts import build_tts
 from voice_agent.providers.turn_detection import build_turn_detection
-from voice_agent.session_profiles import LATENCY_PROFILES
 
 log = logging.getLogger("session")
 
