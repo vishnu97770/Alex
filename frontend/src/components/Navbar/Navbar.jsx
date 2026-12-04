@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { useAuthConfigQuery, useGetAgentQuery } from '../../api/api'
 import { useAppSelector } from '../../app/hooks'
-import { LIVE } from '../CallControls/CallControls'
+import { LIVE } from '../../features/call/slice'
 
 const ICON = {
     dashboard: (

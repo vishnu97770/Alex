@@ -14,7 +14,7 @@ import { useCall } from '../../features/call/CallProvider'
 import { NOT_CONNECTED } from '../../lib/callOutcome'
 import { formatAmount } from '../../lib/money'
 import { voiceLabel } from '../../lib/voice'
-import { LIVE } from '../CallControls/CallControls'
+import { LIVE } from '../../features/call/slice'
 import Modal, { useModalClose } from '../Modal/Modal'
 
 // The server applies the same rules (SoloCallIn); these only give instant feedback.

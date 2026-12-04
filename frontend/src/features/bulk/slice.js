@@ -3,7 +3,7 @@ import { createSlice } from '@reduxjs/toolkit'
 /**
  * The CSV queue: the file uploaded on the Bulk Calling page and its server-validated rows. It lives in the store (not
  * in the page) so it survives navigation and the Your Agent page can check it before a bulk call. It is kept for this
- * browser session only; the server stores nothing (see bulk_service.parse_csv).
+ * browser session only; the server stores nothing (see bulk_csv_service.parse_csv).
  */
 export const initialState = { files: [] } // [{ fileName, uploadedAt, result }]
 

@@ -1,4 +1,6 @@
 import { createSlice } from '@reduxjs/toolkit'
+// Statuses in which a call is under way (the Live badge shows and a new call cannot start).
+export const LIVE = ['connecting', 'waiting_for_agent', 'connected', 'reconnecting']
 export const initialState = {
   status: 'idle',
   agentState: 'idle',

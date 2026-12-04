@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { errorMessage } from '../../api/api'
 import { useAppSelector } from '../../app/hooks'
 import { useCall } from '../../features/call/CallProvider'
+import { LIVE } from '../../features/call/slice'
 const LABEL = {
     idle: 'Not connected',
     connecting: 'Connecting…',
@@ -19,7 +20,6 @@ const PHONE_LABEL = {
     active: 'On the phone',
     hangup: 'The borrower hung up',
 }
-export const LIVE = ['connecting', 'waiting_for_agent', 'connected', 'reconnecting']
 export default function CallControls({ backTo }) {
     const { status, muted, error, mode, phoneStatus } = useAppSelector((s) => s.call)
     const phone = mode === 'phone'

@@ -1,25 +1,25 @@
 import { lazy, Suspense } from 'react'
 import '@fontsource-variable/geist/wght.css'
 import '@fontsource-variable/geist-mono/wght.css'
-import Chapters from '../components/landing/Chapters.jsx'
-import Defer from '../components/landing/Defer.jsx'
-import Link from '../components/landing/Link.jsx'
-import Logo from '../components/landing/Logo.jsx'
-import Nav from '../components/landing/Nav.jsx'
-import Hero from '../components/landing/sections/Hero.jsx'
-import { useVoiceStage } from '../components/landing/stage/useVoiceStage.js'
+import Chapters from '../features/landing/Chapters.jsx'
+import Defer from '../features/landing/Defer.jsx'
+import Link from '../features/landing/Link.jsx'
+import Logo from '../features/landing/Logo.jsx'
+import Nav from '../features/landing/Nav.jsx'
+import Hero from '../features/landing/sections/Hero.jsx'
+import { useVoiceStage } from '../features/landing/stage/useVoiceStage.js'
 import '../styles/tokens.css'
-import '../components/landing/landing.css'
+import '../features/landing/landing.css'
 
-const VoiceStage = lazy(() => import('../components/landing/stage/VoiceStage.jsx'))
-const Explain = lazy(() => import('../components/landing/sections/Explain.jsx'))
-const Demo = lazy(() => import('../components/landing/sections/Demo.jsx'))
-const UseCases = lazy(() => import('../components/landing/sections/UseCases.jsx'))
-const HowItWorks = lazy(() => import('../components/landing/sections/HowItWorks.jsx'))
-const ConfigPreview = lazy(() => import('../components/landing/sections/ConfigPreview.jsx'))
-const Architecture = lazy(() => import('../components/landing/sections/Architecture.jsx'))
-const RealtimeMatters = lazy(() => import('../components/landing/sections/RealtimeMatters.jsx'))
-const CallToAction = lazy(() => import('../components/landing/sections/CallToAction.jsx'))
+const VoiceStage = lazy(() => import('../features/landing/stage/VoiceStage.jsx'))
+const Explain = lazy(() => import('../features/landing/sections/Explain.jsx'))
+const Demo = lazy(() => import('../features/landing/sections/Demo.jsx'))
+const UseCases = lazy(() => import('../features/landing/sections/UseCases.jsx'))
+const HowItWorks = lazy(() => import('../features/landing/sections/HowItWorks.jsx'))
+const ConfigPreview = lazy(() => import('../features/landing/sections/ConfigPreview.jsx'))
+const Architecture = lazy(() => import('../features/landing/sections/Architecture.jsx'))
+const RealtimeMatters = lazy(() => import('../features/landing/sections/RealtimeMatters.jsx'))
+const CallToAction = lazy(() => import('../features/landing/sections/CallToAction.jsx'))
 
 // The public site. It renders at once (text, CSS orb, buttons); the 3D scene and every section
 // below the hero are fetched afterwards, so the first paint never waits for them.
