@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.core.errors import AppError, Conflict, NotFound
 from app.db.models import Agent, BulkJob, BulkJobItem, Call, User
-from app.services import agent_service, bulk_service, collections_service
+from app.services import agent_service, bulk_csv_service, collections_service
 from app.services.call_service import DIAL_FAILURES
 from app.services.collections_prompt import BorrowerDetails
 
@@ -82,10 +82,10 @@ async def create_job(s: AsyncSession, settings: Settings, user: User, data: byte
         raise Conflict("Create your agent before placing calls.")
     if await s.scalar(select(BulkJob.id).where(BulkJob.uid == user.uid, BulkJob.status.in_(ACTIVE))):
         raise Conflict("A bulk call is already in progress. Cancel it before starting another.")
-    parsed = bulk_service.parse_csv(data)
+    parsed = bulk_csv_service.parse_csv(data)
     rows = [r for r in parsed["rows"] if r["valid"]]
     if not rows:
-        raise bulk_service.BadCsv("The file has no rows that are ready to call.")
+        raise bulk_csv_service.BadCsv("The file has no rows that are ready to call.")
     job = BulkJob(id=uuid.uuid4(), uid=user.uid, agent_aid=agent.aid, file_name=file_name[:200], status="running")
     s.add(job)
     await s.flush()
