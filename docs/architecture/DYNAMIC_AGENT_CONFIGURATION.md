@@ -14,7 +14,7 @@ That structure is sound and is kept. The worker keeps owning the platform layer,
 
 ## 2. The configuration schema (`AgentConfig`, v1)
 
-It is stored as JSON in a new `agent_profile_versions.config_json` column (see [MULTI_TENANT_DATABASE_DESIGN.md](MULTI_TENANT_DATABASE_DESIGN.md)) and defined once as a pydantic model in `backend/app/services/agent_config/schema.py`. The model is exported as `contracts/agent-config.schema.json`, the same way `scripts_export_contracts.py` exports the profile schema today.
+It is stored as JSON in a new `agent_profile_versions.config_json` column (see [MULTI_TENANT_DATABASE_DESIGN.md](MULTI_TENANT_DATABASE_DESIGN.md)) and defined once as a pydantic model in `backend/app/services/agent_config/schema.py`. The model is exported as `contracts/agent-config.schema.json`, the same way `agent/scripts/export_contracts.py` exports the profile schema today.
 
 | # | Field | Type | Notes |
 |---|---|---|---|
@@ -109,7 +109,7 @@ The `loan_recovery` template is defined by:
 - **Industry layer** = the existing `_ROLE`, `_FLOW`, `_DEADLINE` and `_RULES` text from `collections_prompt.py`, moved into `templates/loan_recovery.py` and parameterised (agent name, lender, Hindi gender form).
 - **Call inputs schema** = the existing `BorrowerDetails` fields: `name`, `phone`, `amount`, `currency`, `due_date`, `bank`, `notes`.
 - **Summary extensions** = `promise_to_pay` (boolean), which today is required in the base contract.
-- **Bulk CSV columns** = the existing `bulk_service.ALIASES`, attached to the template instead of being global.
+- **Bulk CSV columns** = the existing `bulk_csv_service.ALIASES`, attached to the template instead of being global.
 
 Guard rail for the migration: a golden test asserts that compiling the `loan_recovery` template with an existing agent's values reproduces `build_recovery_prompt(name, borrower, voice=…)` exactly. The only intended difference is that borrower facts move from the role brief to the data layer, which is checked as an explicit, reviewed diff. Existing agents get a backfilled config (`template: loan_recovery`) in a migration, so they keep working unchanged.
 

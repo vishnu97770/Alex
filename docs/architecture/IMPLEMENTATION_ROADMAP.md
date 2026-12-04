@@ -108,7 +108,7 @@ flowchart LR
 ### Phase 7: Onboarding, landing page, plan helper (M)
 
 - **Objective**: a new business can understand, choose and start.
-- **Files**: `frontend/src/components/landing/**` (rewrite copy; fix the missing `#product` target; brand "Alex"), new `pages/Onboarding.jsx`, `pages/Pricing.jsx`, `components/PlanHelper/*`; backend new `services/plan_recommendation.py`, `api/v1/public.py`; `sales_enquiries` (`0017`).
+- **Files**: `frontend/src/features/landing/**` (rewrite copy; fix the missing `#product` target; brand "Alex"), new `pages/Onboarding.jsx`, `pages/Pricing.jsx`, `components/PlanHelper/*`; backend new `services/plan_recommendation.py`, `api/v1/public.py`; `sales_enquiries` (`0017`).
 - **Tests**: recommendation rule tables; landing tests (`landing.test.jsx`) updated; onboarding flow test.
 - **Done when**: the questionnaire returns reproducible recommendations; the landing page makes no claims that are not true.
 

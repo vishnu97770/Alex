@@ -84,7 +84,7 @@ FastAPI, SQLAlchemy 2 async (asyncpg), Alembic, pydantic-settings and slowapi. `
 | `summary_service.py` | Validates the summary against `contracts/call-summary.schema.json`, stores it, and has the fallback summariser (`run_fallback`) | Mostly. The contract requires the loan-specific `promise_to_pay` |
 | `profile_service.py` / `profile_builder.py` | Immutable profile versions (`create_and_activate`, `edit_prompt`, `create_detached`, `append_version`, `current_version`). `build_generic_profile` maps stored fields to the runtime `AgentProfileSpec` (**hardcodes `latency_profile: "aggressive"` and `allowed_tools: ["end_call"]`**) | **Yes.** This is the natural seed for config versioning |
 | `context_prompt_generator.py` | Gemini structured output: turns a free-text role description into `ContextPromptFields` and renders a deterministic Markdown brief with `[CLIENT-PROVIDED: …]` placeholders. It has prompt-injection framing | **Yes.** Reusable for the agent builder ("describe your agent"). Only the legacy route uses it today |
-| `bulk_service.py` | CSV parse and validation (aliases, day-first dates, 1 MB / 1000 rows) | No (loan columns: amount, deadline, lender) |
+| `bulk_csv_service.py` | CSV parse and validation (aliases, day-first dates, 1 MB / 1000 rows) | No (loan columns: amount, deadline, lender) |
 | `bulk_jobs_service.py` | Bulk queue `tick`: closes finished items, starts the next call; `MAX_CONCURRENT_CALLS = 1` **across the whole platform**, not per user | The mechanism is reusable; the limits are not tenant-aware |
 | `dashboard_service.py` / `stats_service.py` | Today's figures (promise-to-pay rate, need-a-person, average `e2e_latency`), recent calls, next actions, calls per day | Partly. Promise-to-pay is loan-specific |
 | `audit_service.py` | Append-only `audit_events` insert (`record`) | **Yes** |
@@ -139,7 +139,7 @@ What does not exist: minutes metering, token or character usage persistence, con
 |---|---|---|
 | Entry | `worker.py::entrypoint`. Reads `call_id` from the dispatch metadata, then `open_call` runs `ctx.connect()` and `backend.get_context()` in parallel and prewarms TTS | Yes |
 | Worker options | `worker_options()`: `agent_name` from env `AGENT_NAME` (one shared pool), `num_idle_processes` (`AGENT_IDLE_PROCESSES`, prod default 1), `shutdown_process_timeout=60`, `max_retry=8640` | Yes |
-| Profile contract | `profile/schema.py::AgentProfileSpec` (pydantic, `extra="forbid"`), exported to `contracts/agent-profile.schema.json` by `scripts_export_contracts.py` | Yes, generic by design |
+| Profile contract | `profile/schema.py::AgentProfileSpec` (pydantic, `extra="forbid"`), exported to `contracts/agent-profile.schema.json` by `agent/scripts/export_contracts.py` | Yes, generic by design |
 | Prompt layering | `profile/prompt_composer.py::compose_instructions`: `PLATFORM_GUARDRAILS` (`profile/guardrails.py`), then the "Role brief from the client" (`profile.context_prompt`), then the runtime layer (direction, time, call id; `authorized_facts` is supported but **never populated**) | Yes. The loan content lives in the backend prompt, not here |
 | Session | `session_factory.py::build_session`. Pipeline mode: `AgentSession(vad, stt, llm, tts, turn_handling, conn_options)`. Realtime mode (`AGENT_VOICE_MODE=realtime`, Gemini Live) exists but is off | Yes |
 | STT | `providers/stt.py::build_stt`. Deepgram `nova-3`, `language=STT_LANGUAGE` (`multi`), `language_hint` en/hi injected into the websocket URL by `_HintedSession`, `endpointing_ms=100` | Language is **global env**, not per agent |
@@ -147,7 +147,7 @@ What does not exist: minutes metering, token or character usage persistence, con
 | TTS | `providers/tts.py::build_tts`. Deepgram Aura-2 with `voice_id` from the profile (per agent). `build_hindi_tts`: Cartesia `sonic-3` through LiveKit Inference with `hindi_voice_id` | Voice per agent; providers fixed |
 | Bilingual | `bilingual.py::BilingualAgent.tts_node` peeks at the first ~12 letters of each reply; Devanagari routes to the Hindi TTS | Hindi/English only |
 | Turn detection / VAD | `providers/turn_detection.py` (`inference.TurnDetector` semantic, falls back to VAD); `providers/vad.py` (Silero, loaded in prewarm) | Yes |
-| Interruptions | `TurnHandlingOptions.interruption` from `voice_behavior.interruption` (enabled, `min_duration_s` 0.5, `min_words` 1); endpointing `fixed` with min/max delay from `session_profiles.LATENCY_PROFILES` | Yes. **But** `profile_builder` always sends `latency_profile="aggressive"` (0.2–1.2 s), so the env `LATENCY_PROFILE` has no effect |
+| Interruptions | `TurnHandlingOptions.interruption` from `voice_behavior.interruption` (enabled, `min_duration_s` 0.5, `min_words` 1); endpointing `fixed` with min/max delay from `latency_profiles.LATENCY_PROFILES` | Yes. **But** `profile_builder` always sends `latency_profile="aggressive"` (0.2–1.2 s), so the env `LATENCY_PROFILE` has no effect |
 | Noise | `providers/noise.py`: BVC for web, BVCTelephony for SIP | Yes |
 | Tools | `tools/registry.py`: only `propose_end_call` and `end_call` (two-step confirmed hang-up). Unknown tool names fail closed | Framework yes; no business tools |
 | Telephony | `telephony.py::dial_borrower` (`CreateSIPParticipantRequest`, `wait_until_answered`) and the SIP status → reason mapping | Yes (names say "borrower") |
@@ -177,7 +177,7 @@ React 18 in plain JSX (no TypeScript, by decision), Vite, Redux Toolkit plus RTK
 | Dashboard | `pages/Dashboard.jsx`, `components/Dashboard/*` | Promise-to-pay card is loan-specific |
 | Other | `pages/BulkCalling.jsx` (loan CSV), `ProfilePage.jsx`, `Settings.jsx` (theme/accent/font), `CallPage.jsx` (sphere, transcript, summary panel) | |
 | Reusable components | `Modal`, `Pill`, `LineChart`, `Navbar` (has `NAV_ITEMS` with a disabled "Calls · Soon"), `SummaryCard`/`SummaryPanel`, `ChatBox`, `Sphere`, `CallControls` | |
-| Landing | `pages/Landing.jsx`, `components/landing/**` | Describes a **generic appointment-booking platform** ("CareCall", healthcare front desk), not loan recovery. It claims features that do not exist (API, signed webhooks, triggers, consent windows, booking tools). The "Platform" and "Explore the platform" links scroll to a missing `#product` section. Branded "Real-Time Voice Agent", not Alex |
+| Landing | `pages/Landing.jsx`, `features/landing/**` | Describes a **generic appointment-booking platform** ("CareCall", healthcare front desk), not loan recovery. It claims features that do not exist (API, signed webhooks, triggers, consent windows, booking tools). The "Platform" and "Explore the platform" links scroll to a missing `#product` section. Branded "Real-Time Voice Agent", not Alex |
 
 There is no agent configuration screen beyond name and voice, no calls list, no business settings, and no usage or subscription UI.
 
