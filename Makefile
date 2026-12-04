@@ -1,4 +1,4 @@
-.PHONY: dev infra test lint build up down bench migrate
+.PHONY: dev infra test lint build up down migrate
 infra:
 	docker compose -f docker-compose.dev.yml up -d --wait
 migrate:
@@ -17,5 +17,3 @@ up:
 	docker compose up -d --build --wait
 down:
 	docker compose down
-bench:
-	cd benchmarks && uv run python latency.py

@@ -12,7 +12,6 @@ dist/
 ml/models/*.joblib
 ml/models/*.pkl
 *.log
-benchmarks/reports/raw/
 playwright-report/
 test-results/
 

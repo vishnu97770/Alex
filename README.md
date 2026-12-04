@@ -105,7 +105,7 @@ and, at the bottom, a card with your agent's name and whether it is Free or In a
 
 | Route | Page | What it does |
 |---|---|---|
-| `/home` | `Landing.jsx` | 🌐 Public landing page (sections in `frontend/src/components/landing/`) |
+| `/home` | `Landing.jsx` | 🌐 Public landing page (sections in `frontend/src/features/landing/`) |
 | `/checkin` | `CheckinPage.jsx` | 🔐 Sign in or create an account: email and password, or Google when it is configured |
 | `/dashboard/:uid` | `Dashboard.jsx` | 📊 Greeting and date, and a *Live · mm:ss · Return to call* pill during a call. Four figures for today: calls (vs yesterday), promise-to-pay rate, average reply time (2 s target) and calls needing a person. A 7-day bar chart. The 5 most recent calls (time, masked phone, amount, outcome, mood, length). Next actions from today's summaries, with tick-boxes saved on the server. A *Start a call* card. Search is marked **Soon** |
 | `/agent/:uid` | `YourAgent.jsx` | 🤖 Create your agent (name and voice); its tile shows Free or In-Call. The details show its system prompt and voice, with Rename and Delete. **Call Agent** opens the **Individual Call** pop-up (client name, phone, pending amount, payment deadline, call context; once phone calls are set up, also *Call their phone* or *Try it in the browser*) or the **Bulk Call** pop-up (the CSV queue, with live progress, Pause, Resume and Cancel once phone calls are set up) |
@@ -308,11 +308,12 @@ The app runs on [Railway](https://railway.com) as four services built from `infr
 
 ```
 ├── agent/        LiveKit worker: one process per call
-│   └── src/voice_agent/   worker.py · bilingual.py (Hindi/English voices) · telephony.py (phone dialing)
-│                          providers/ (STT, LLM, TTS) · lifecycle/ (transcript, summary) · profile/
+│   ├── src/voice_agent/   worker.py · bilingual.py (Hindi/English voices) · telephony.py (phone dialing)
+│   │                      providers/ (STT, LLM, TTS) · lifecycle/ (transcript, summary) · profile/
+│   └── scripts/           export_contracts.py (regenerates contracts/agent-profile.schema.json)
 ├── backend/      FastAPI API, Postgres, Alembic migrations 0001–0008
 │   └── app/      api/ · services/ (prompt, calls, bulk queue, dashboard) · scripts/ (Twilio setup) · workers/
-├── frontend/     React 18 + Redux Toolkit + Vite: pages/, components/, features/, lib/livekit/
+├── frontend/     React 18 + Redux Toolkit + Vite: pages/, components/ (shared UI), features/ (call, transcript, bulk, landing), lib/
 ├── contracts/    JSON schemas shared by backend and agent (agent profile, call summary) + summary prompt
 ├── infra/        Dockerfiles and the nginx template used on Railway
 └── docs/         Architecture notes, decision records (adr/), phone-call runbook
