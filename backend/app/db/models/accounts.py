@@ -22,8 +22,8 @@ class User(Base, CreatedMixin):
 
 
 class Agent(Base, CreatedMixin):
-    """A user's Loan-Recovery voice agent. At most one ACTIVE agent per user; deleting marks it DELETED so its past
-    calls stay linked to it."""
+    """A user's Patient Follow-up Receptionist voice agent. At most one ACTIVE agent per user; deleting marks it
+    DELETED so its past calls stay linked to it."""
 
     __tablename__ = "agents"
     __table_args__ = (
@@ -38,7 +38,7 @@ class Agent(Base, CreatedMixin):
     aid: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     uid: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.uid"), index=True)
     name: Mapped[str] = mapped_column(String(80))
-    role_behavior: Mapped[str] = mapped_column(Text)  # the agent's role; always "Loan-Recovery Agent" today
+    role_behavior: Mapped[str] = mapped_column(Text)  # the agent's role; always "Patient Follow-up Receptionist" today
     voice: Mapped[str] = mapped_column(String(10), default="male", server_default="male")  # male | female
     lifecycle: Mapped[str] = mapped_column(String(10), default="ACTIVE")  # ACTIVE | DELETED
     profile_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agent_profiles.id"), nullable=True)
