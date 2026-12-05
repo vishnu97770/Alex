@@ -1,4 +1,4 @@
-"""The user's single Loan-Recovery Agent: create, read, rename, delete."""
+"""The user's single Patient Follow-up Receptionist agent: create, read, rename, delete."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -10,9 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import Conflict, NotFound
 from app.db.models import Agent, Call, CallLink, User
 from app.services import audit_service, profile_service
-from app.services.collections_prompt import build_recovery_prompt, opening_line
+from app.services.followup_prompt import build_followup_prompt, opening_line
 
-ROLE = "Loan-Recovery Agent"
+ROLE = "Patient Follow-up Receptionist"
 BUSY_WINDOW = timedelta(minutes=30)  # an unended call older than this is treated as a lost worker
 # The voice the user picks for their agent -> the Deepgram Aura-2 voice every one of its calls speaks in.
 VOICES = {"male": "aura-2-draco-en", "female": "aura-2-pandora-en"}  # both British English
@@ -23,9 +23,10 @@ HINDI_VOICES = {
 }
 
 
-def agent_prompt(name: str) -> str:
-    """Every agent gets the same Loan-Recovery prompt; only its name differs."""
-    return build_recovery_prompt(name)
+def agent_prompt(name: str, voice: str = "") -> str:
+    """Every agent gets the same Patient Follow-up Receptionist prompt; only its name (and, in Hindi, the grammatical
+    gender that matches its voice) differs."""
+    return build_followup_prompt(name, voice=voice)
 
 
 def agent_fields(name: str, voice: str) -> dict[str, object]:
@@ -37,11 +38,15 @@ def agent_fields(name: str, voice: str) -> dict[str, object]:
         "hindi_voice_id": HINDI_VOICES[voice],
         "role_summary": ROLE,
         "conversation_flow": {"opening": opening_line(name, None)},
-        "escalation_rules": "Offer a callback from the lender's team for anything you cannot answer.",
+        "escalation_rules": (
+            "Offer a callback from the clinic team for anything you cannot answer, and from the clinic's doctor or "
+            "nurse for any clinical question. Possible emergencies: tell the caller to call emergency services now."
+        ),
         "call_ending_conditions": [
-            "A payment commitment or other clear outcome has been recorded and repeated back",
+            "The reminder or follow-up has a clear outcome that has been repeated back",
             "The person asks to stop the call or not to be contacted",
-            "Wrong number or wrong person",
+            "Wrong number, wrong person, or the patient is not available",
+            "A possible emergency: the caller has been told to call emergency services",
         ],
         "assumptions_made": [],
     }
@@ -70,10 +75,10 @@ async def is_busy(s: AsyncSession, agent: Agent) -> bool:
     return found is not None
 
 
-async def system_prompt(s: AsyncSession, agent: Agent) -> str:
-    if agent.profile_id is None:
-        return agent_prompt(agent.name)
-    return (await profile_service.current_version(s, agent.profile_id)).context_prompt
+def system_prompt(agent: Agent) -> str:
+    """The agent's standing prompt, as its calls use it. Built from the current prompt rather than read from the
+    agent's stored profile version, so agents created before the switch from loan recovery show what they now do."""
+    return agent_prompt(agent.name, agent.voice)
 
 
 async def create(s: AsyncSession, user: User, name: str, voice: str) -> Agent:
@@ -84,8 +89,8 @@ async def create(s: AsyncSession, user: User, name: str, voice: str) -> Agent:
         user.workspace_id,
         source=ROLE,
         fields=agent_fields(name, voice),
-        prompt=agent_prompt(name),
-        model="loan-recovery",
+        prompt=agent_prompt(name, voice),
+        model="patient-followup",
     )
     a = Agent(
         aid=uuid.uuid4(), uid=user.uid, name=name, role_behavior=ROLE, voice=voice, lifecycle="ACTIVE", profile_id=p.id
@@ -113,8 +118,8 @@ async def rename(s: AsyncSession, user: User, name: str) -> Agent:
             a.profile_id,
             source=ROLE,
             fields=agent_fields(name, a.voice),
-            prompt=agent_prompt(name),
-            model="loan-recovery",
+            prompt=agent_prompt(name, a.voice),
+            model="patient-followup",
         )
     await audit_service.record(
         s, "agent.renamed", actor="user", workspace_id=user.workspace_id, payload={"aid": str(a.aid)}

@@ -16,8 +16,8 @@ from app.api.v1 import (
     auth,
     bulk_calls,
     calls,
-    collections,
     dashboard,
+    followup_calls,
     health,
     internal,
     screen_time,
@@ -101,7 +101,7 @@ def create_app() -> FastAPI:
         agent.router,
         stats.router,
         dashboard.router,
-        collections.router,
+        followup_calls.router,
         bulk_calls.router,
         screen_time.router,
     ):

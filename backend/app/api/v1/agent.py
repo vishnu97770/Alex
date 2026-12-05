@@ -17,7 +17,7 @@ async def _out(s: AsyncSession, a: Agent) -> AgentOut:
         role=a.role_behavior,
         voice=a.voice,  # only male | female are ever stored
         status="busy" if await agent_service.is_busy(s, a) else "free",
-        system_prompt=await agent_service.system_prompt(s, a),
+        system_prompt=agent_service.system_prompt(a),
         created_at=a.created_at,
     )
 
