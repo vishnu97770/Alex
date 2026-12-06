@@ -10,10 +10,10 @@ from tests.unit.test_accounts_api import make_agent, register
 from tests.unit.test_phone_calls_api import dispatched, phone_on  # noqa: F401  (pytest fixtures)
 
 CSV = (
-    "name,phone,amount,deadline,lender,loan reference,notes\n"
-    "Asha Rao,+91 98123 45678,12000,30/11/2026,Sunrise Bank,LN-1,Prefers evenings\n"
-    "Ravi Kumar,+91 98765 43210,5200.50,2026-12-05,,,\n"
-    "Bad Row,12345,0,,,,\n"
+    "name,phone,reason,appointment date,time,doctor,hospital,patient id,notes\n"
+    "Asha Rao,+91 98123 45678,Appointment reminder,30/12/2026,10:30 AM,Dr. Mehta,Sunrise Hospital,UHID-1,Prefers evenings\n"
+    "Ravi Kumar,+91 98765 43210,refill,,,,,,\n"
+    "Bad Row,12345,,,,,,,\n"
 )
 HEADERS = {"Content-Type": "text/csv"}
 
@@ -66,7 +66,7 @@ async def test_valid_rows_are_called_one_at_a_time_and_results_recorded(
     again = await client.post(f"/api/v1/users/{uid}/bulk-calls", content=CSV, headers=HEADERS)
     assert again.status_code == 409  # one run at a time
 
-    await _tick(sm)  # first borrower is called
+    await _tick(sm)  # first patient is called
     await _tick(sm)  # ...and nobody else while that call is on
     cur = await _current(client, uid)
     assert [i["status"] for i in cur["items"]] == ["calling", "pending"] and len(dispatched) == 1
@@ -74,7 +74,8 @@ async def test_valid_rows_are_called_one_at_a_time_and_results_recorded(
     ctx = (await client.get(f"/internal/calls/{first}/context", headers=INTERNAL)).json()
     assert ctx["dial"]["to"] == "+919812345678"
     prompt = ctx["profile"]["context_prompt"]
-    assert "Asha Rao" in prompt and "Sunrise Bank" in prompt and "30 November 2026" in prompt and "LN-1" in prompt
+    assert "Asha Rao" in prompt and "Sunrise Hospital" in prompt and "Dr. Mehta" in prompt and "UHID-1" in prompt
+    assert "Wednesday, 30 December 2026 at 10:30 AM" in prompt and "Prefers evenings" in prompt
 
     await _event(client, first, "answered")
     await _event(client, first, "session_closed", reason="participant_disconnected")

@@ -102,8 +102,8 @@ async def test_single_agent_lifecycle(client: AsyncClient) -> None:
     r = await client.get(url)
     assert r.status_code == 200 and r.json() is None  # state A: no agent yet
     a = await make_agent(client, u["uid"], "  Ava   Rao ")
-    assert a["name"] == "Ava Rao" and a["status"] == "free" and a["role"] == "Loan-Recovery Agent"
-    assert "Loan-Recovery Agent" in a["system_prompt"] and "You are Ava Rao" in a["system_prompt"]
+    assert a["name"] == "Ava Rao" and a["status"] == "free" and a["role"] == "Patient Follow-up Receptionist"
+    assert "a patient follow-up receptionist" in a["system_prompt"] and "You are Ava Rao" in a["system_prompt"]
     assert (await client.get(url)).json()["aid"] == a["aid"]
     assert (await client.get("/api/v1/auth/me")).json()["agent_count"] == 1
     # only one agent at a time
@@ -149,8 +149,8 @@ async def test_agent_is_busy_during_a_call_and_cannot_be_deleted(client: AsyncCl
     u = await register(client)
     await make_agent(client, u["uid"])
     r = await client.post(
-        f"/api/v1/users/{u['uid']}/collections/calls",
-        json={"borrower_name": "Ravi Kumar", "phone": "+919876543210", "amount": "100", "bank": "Sunrise Bank"},
+        f"/api/v1/users/{u['uid']}/followups/calls",
+        json={"patient_name": "Ravi Kumar", "phone": "+919876543210", "appointment_date": "2026-12-09"},
     )
     assert r.status_code == 200, r.text
     url = f"/api/v1/users/{u['uid']}/agent"
@@ -185,8 +185,8 @@ async def test_calls_isolated_between_users(client: AsyncClient, other_client: A
     await make_agent(client, a["uid"])
     cid = (
         await client.post(
-            f"/api/v1/users/{a['uid']}/collections/calls",
-            json={"borrower_name": "Ravi Kumar", "phone": "+919876543210", "amount": "100", "bank": "Sunrise Bank"},
+            f"/api/v1/users/{a['uid']}/followups/calls",
+            json={"patient_name": "Ravi Kumar", "phone": "+919876543210", "appointment_date": "2026-12-09"},
         )
     ).json()["call_id"]
     assert (await client.get(f"/api/v1/calls/{cid}")).status_code == 200

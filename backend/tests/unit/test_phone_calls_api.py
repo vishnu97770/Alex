@@ -13,7 +13,7 @@ from app.services import livekit_service
 from tests.conftest import INTERNAL
 from tests.unit.test_accounts_api import make_agent, register
 
-BODY = {"phone": "+91 98123 45678", "amount": "12000", "context": "Client: Asha Rao", "mode": "phone"}
+BODY = {"patient_name": "Asha Rao", "phone": "+91 98123 45678", "appointment_date": "2026-12-09", "mode": "phone"}
 SECRET = "test-livekit-secret-0123456789abcdef0123"
 
 
@@ -47,11 +47,11 @@ async def _setup(client: AsyncClient) -> str:
 async def test_phone_calls_are_off_until_the_trunk_is_set_up(client: AsyncClient, dispatched: list[Any]) -> None:
     uid = await _setup(client)
     assert (await client.get("/api/v1/auth/config")).json()["phone_calls"] is False
-    r = await client.post(f"/api/v1/users/{uid}/collections/calls", json=BODY)
+    r = await client.post(f"/api/v1/users/{uid}/followups/calls", json=BODY)
     assert r.status_code == 409 and "not set up" in r.text
     assert dispatched == []
     # browser calls are unchanged
-    r = await client.post(f"/api/v1/users/{uid}/collections/calls", json={**BODY, "mode": "web"})
+    r = await client.post(f"/api/v1/users/{uid}/followups/calls", json={**BODY, "mode": "web"})
     assert r.status_code == 200 and r.json()["mode"] == "web"
 
 
@@ -60,7 +60,7 @@ async def test_phone_call_dispatches_the_agent_and_gives_a_listen_only_token(
 ) -> None:
     uid = await _setup(client)
     assert (await client.get("/api/v1/auth/config")).json()["phone_calls"] is True
-    r = await client.post(f"/api/v1/users/{uid}/collections/calls", json=BODY)
+    r = await client.post(f"/api/v1/users/{uid}/followups/calls", json=BODY)
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["mode"] == "phone"
@@ -80,7 +80,7 @@ async def test_phone_call_dispatches_the_agent_and_gives_a_listen_only_token(
     public = (await client.get(f"/api/v1/calls/{cid}")).json()
     assert "9812345678" not in str(public)  # the number never leaves through the public API
     # one call at a time: the agent is now busy
-    again = await client.post(f"/api/v1/users/{uid}/collections/calls", json=BODY)
+    again = await client.post(f"/api/v1/users/{uid}/followups/calls", json=BODY)
     assert again.status_code == 409 and "already on a call" in again.text
 
 
@@ -88,7 +88,7 @@ async def test_unanswered_call_records_why_and_forgets_the_number(
     phone_on: None, client: AsyncClient, dispatched: list[Any]
 ) -> None:
     uid = await _setup(client)
-    cid = (await client.post(f"/api/v1/users/{uid}/collections/calls", json=BODY)).json()["call_id"]
+    cid = (await client.post(f"/api/v1/users/{uid}/followups/calls", json=BODY)).json()["call_id"]
     ev = {"type": "dial_failed", "payload": {"reason": "busy", "sip_status_code": 486}}
     assert (await client.post(f"/internal/calls/{cid}/events", json=ev, headers=INTERNAL)).status_code == 200
     ctx = (await client.get(f"/internal/calls/{cid}/context", headers=INTERNAL)).json()
@@ -103,7 +103,7 @@ async def test_unknown_dial_failures_are_recorded_generically(
     phone_on: None, client: AsyncClient, dispatched: list[Any]
 ) -> None:
     uid = await _setup(client)
-    cid = (await client.post(f"/api/v1/users/{uid}/collections/calls", json=BODY)).json()["call_id"]
+    cid = (await client.post(f"/api/v1/users/{uid}/followups/calls", json=BODY)).json()["call_id"]
     ev = {"type": "dial_failed", "payload": {"reason": "something; DROP TABLE"}}
     await client.post(f"/internal/calls/{cid}/events", json=ev, headers=INTERNAL)
     assert (await client.get(f"/api/v1/calls/{cid}")).json()["end_reason"] == "dial_failed"
@@ -114,7 +114,7 @@ async def test_answered_call_counts_from_pickup_and_forgets_the_number_at_the_en
 ) -> None:
     _, sm = app_and_sm
     uid = await _setup(client)
-    cid = (await client.post(f"/api/v1/users/{uid}/collections/calls", json=BODY)).json()["call_id"]
+    cid = (await client.post(f"/api/v1/users/{uid}/followups/calls", json=BODY)).json()["call_id"]
     async with sm() as s:
         created = (await s.get(Call, uuid.UUID(cid))).started_at
     await client.post(f"/internal/calls/{cid}/events", json={"type": "answered"}, headers=INTERNAL)
@@ -142,7 +142,7 @@ async def test_dispatch_failure_is_reported_and_leaves_no_number(
 
     monkeypatch.setattr(livekit_service, "dispatch_agent", broken)
     uid = await _setup(client)
-    r = await client.post(f"/api/v1/users/{uid}/collections/calls", json=BODY)
+    r = await client.post(f"/api/v1/users/{uid}/followups/calls", json=BODY)
     assert r.status_code == 502 and "Could not start the phone call" in r.text
     async with sm() as s:
         row = (await s.scalars(select(Call))).one()

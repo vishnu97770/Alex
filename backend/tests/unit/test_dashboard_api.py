@@ -9,19 +9,19 @@ from tests.conftest import INTERNAL
 from tests.unit.test_accounts_api import make_agent, register
 from tests.unit.test_calls_api import GOOD_SUMMARY
 
-BODY = {"phone": "+91 98123 45678", "amount": "12000", "context": "Client: Asha Rao"}
+BODY = {"patient_name": "Asha Rao", "phone": "+91 98123 45678", "appointment_date": "2026-12-09"}
 
 
 async def _call(client: AsyncClient, uid: str, **summary: Any) -> str:
     """An individual call through the real API, with reply timings and (optionally) a summary."""
-    r = await client.post(f"/api/v1/users/{uid}/collections/calls", json=BODY)
+    r = await client.post(f"/api/v1/users/{uid}/followups/calls", json=BODY)
     assert r.status_code == 200, r.text
     cid: str = r.json()["call_id"]
     turns = [
         {"seq": 0, "speaker": "agent", "text": "Hello", "metrics_json": {"tts_node_ttfb": 0.3}},  # greeting
         {"seq": 1, "speaker": "user", "text": "Hi"},
-        {"seq": 2, "speaker": "agent", "text": "About your loan", "metrics_json": {"e2e_latency": 1.0}},
-        {"seq": 3, "speaker": "agent", "text": "Can you pay?", "metrics_json": {"e2e_latency": 2.0}},
+        {"seq": 2, "speaker": "agent", "text": "About your appointment", "metrics_json": {"e2e_latency": 1.0}},
+        {"seq": 3, "speaker": "agent", "text": "Can you make it?", "metrics_json": {"e2e_latency": 2.0}},
     ]
     assert (
         await client.post(f"/internal/calls/{cid}/turns", json={"turns": turns}, headers=INTERNAL)
@@ -37,7 +37,7 @@ async def test_empty_dashboard_without_an_agent(client: AsyncClient) -> None:
     u = await register(client)
     d = (await client.get(f"/api/v1/users/{u['uid']}/dashboard")).json()
     assert d["calls_today"] == 0 and d["recent_calls"] == [] and d["next_actions"] == []
-    assert d["reply_seconds"] is None and d["promises"] == {"promised": 0, "of": 0} and d["need_person"] == 0
+    assert d["reply_seconds"] is None and d["confirmations"] == {"confirmed": 0, "of": 0} and d["need_person"] == 0
 
 
 async def test_dashboard_figures_come_from_the_agents_calls(client: AsyncClient, app_and_sm: Any) -> None:
@@ -45,10 +45,12 @@ async def test_dashboard_figures_come_from_the_agents_calls(client: AsyncClient,
     u = await register(client)
     await make_agent(client, u["uid"], "Maya")
     actions = [
-        {"action": "Send the UPI link", "owner": "agent", "due_if_stated": None},
-        {"action": "Pay 6,000 rupees", "owner": "caller", "due_if_stated": "Friday"},
+        {"action": "Call back to confirm a morning slot", "owner": "clinic", "due_if_stated": None},
+        {"action": "Bring previous reports", "owner": "patient", "due_if_stated": "Wednesday"},
     ]
-    a = await _call(client, u["uid"], promise_to_pay=True, sentiment="calm", agent_commitments_and_next_actions=actions)
+    a = await _call(
+        client, u["uid"], patient_confirmed=True, sentiment="calm", agent_commitments_and_next_actions=actions
+    )
     b = await _call(client, u["uid"], call_outcome="escalated", escalation_needed=True, sentiment="upset")
     c = await _call(client, u["uid"])  # summary not written yet
     async with sm() as s:  # a known length for the first call
@@ -60,19 +62,20 @@ async def test_dashboard_figures_come_from_the_agents_calls(client: AsyncClient,
 
     d = (await client.get(f"/api/v1/users/{u['uid']}/dashboard", params={"tz": "Asia/Kolkata"})).json()
     assert d["tz"] == "Asia/Kolkata" and d["calls_today"] == 3
-    assert d["promises"] == {"promised": 1, "of": 2}  # the unsummarised call is not counted
+    assert d["confirmations"] == {"confirmed": 1, "of": 2}  # the unsummarised call is not counted
     assert d["need_person"] == 1
     assert d["reply_seconds"] == 1.5 and d["replies"] == 6  # greetings (no e2e_latency) are not replies
     assert [r["call_id"] for r in d["recent_calls"]] == [c, b, a]  # newest first
     first = d["recent_calls"][2]
-    assert first["phone_last4"] == "5678" and first["amount"] == "12000.00" and first["currency"] == "INR"
-    assert first["promise_to_pay"] is True and first["sentiment"] == "calm" and first["length_seconds"] == 190
+    assert first["phone_last4"] == "5678" and first["reason"] == "appointment_reminder"
+    assert first["appointment_date"] == "2026-12-09"
+    assert first["patient_confirmed"] is True and first["sentiment"] == "calm" and first["length_seconds"] == 190
     assert d["recent_calls"][1]["outcome"] == "escalated" and d["recent_calls"][1]["escalation_needed"] is True
     assert d["recent_calls"][0]["status"] == "summarising" and d["recent_calls"][0]["outcome"] is None
     assert "98123" not in str(d)  # only the last four digits are ever stored or shown
     assert [(n["action"], n["owner"], n["due"], n["done"]) for n in d["next_actions"]] == [
-        ("Send the UPI link", "agent", None, False),
-        ("Pay 6,000 rupees", "caller", "Friday", False),
+        ("Call back to confirm a morning slot", "clinic", None, False),
+        ("Bring previous reports", "patient", "Wednesday", False),
     ]
 
 
