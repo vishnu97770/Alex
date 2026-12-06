@@ -39,7 +39,9 @@ def _status(call: Call, now: datetime) -> str:
 
 
 def _recent(call: Call, summary: CallSummary | None, fields: dict[str, Any], now: datetime) -> dict[str, Any]:
-    borrower = fields.get("borrower") or {}
+    # "patient" on calls placed since the switch to patient follow-ups; "borrower" on earlier loan-recovery calls
+    who = fields.get("patient") or fields.get("borrower") or {}
+    patient = fields.get("patient") or {}
     s = summary.summary_json if summary is not None else {}
     length = None
     if call.started_at is not None and call.ended_at is not None:
@@ -47,14 +49,14 @@ def _recent(call: Call, summary: CallSummary | None, fields: dict[str, Any], now
     return {
         "call_id": str(call.id),
         "at": _when(call).isoformat(),
-        "phone_last4": borrower.get("phone_last4"),
-        "amount": borrower.get("amount"),
-        "currency": borrower.get("currency"),
+        "phone_last4": who.get("phone_last4"),
+        "reason": patient.get("reason"),  # why the clinic called (followup_prompt.REASONS); None on older calls
+        "appointment_date": patient.get("appointment_date"),
         "status": _status(call, now),
         "phone": call.direction == "OUTBOUND",  # a real phone call (otherwise a call in the browser)
         "end_reason": call.end_reason,  # phone calls that were not answered: busy, no_answer, declined, ...
         "outcome": s.get("call_outcome"),
-        "promise_to_pay": s.get("promise_to_pay"),  # absent on summaries written before it was recorded
+        "patient_confirmed": s.get("patient_confirmed"),  # absent on summaries written before it was recorded
         "escalation_needed": bool(s.get("escalation_needed", False)),
         "sentiment": s.get("sentiment") or None,
         "length_seconds": length,
@@ -70,7 +72,7 @@ async def overview(
         "tz": tz.key,
         "today": today.isoformat(),
         "calls_today": 0,
-        "promises": {"promised": 0, "of": 0},  # of = today's calls whose summary records promise_to_pay
+        "confirmations": {"confirmed": 0, "of": 0},  # of = today's calls whose summary records patient_confirmed
         "reply_seconds": None,  # average time from the caller finishing to the agent starting to speak, today
         "replies": 0,
         "need_person": 0,  # today's calls whose summary says a person must follow up
@@ -97,10 +99,10 @@ async def overview(
     for _, summ in todays:
         if summ is None:
             continue
-        promise = summ.summary_json.get("promise_to_pay")
-        if isinstance(promise, bool):
-            out["promises"]["of"] += 1
-            out["promises"]["promised"] += int(promise)
+        confirmed = summ.summary_json.get("patient_confirmed")
+        if isinstance(confirmed, bool):
+            out["confirmations"]["of"] += 1
+            out["confirmations"]["confirmed"] += int(confirmed)
         out["need_person"] += int(bool(summ.summary_json.get("escalation_needed")))
 
     ids = [c.id for c, _ in todays]
