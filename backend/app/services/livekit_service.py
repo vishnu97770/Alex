@@ -48,7 +48,7 @@ def mint_participant_token(
 
 def mint_listener_token(settings: Settings, *, room: str, identity: str) -> str:
     """Browser token for following a phone call: hears both sides and receives the transcript, but cannot publish
-    (the agent must only hear the borrower) and does not dispatch an agent (the backend already did)."""
+    (the agent must only hear the patient) and does not dispatch an agent (the backend already did)."""
     return (
         api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
         .with_identity(identity)
@@ -77,7 +77,7 @@ async def close_room(settings: Settings, room: str) -> None:
 
 async def dispatch_agent(settings: Settings, *, room: str, call_id: uuid.UUID, correlation_id: str) -> None:
     """Phone calls: create the room and send our agent into it now (no browser joins to trigger the dispatch). The
-    agent then dials the borrower itself."""
+    agent then dials the patient itself."""
     async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=_ssl_context())) as http:
         lk = api.LiveKitAPI(settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret, session=http)
         try:

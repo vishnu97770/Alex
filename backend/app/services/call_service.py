@@ -150,7 +150,7 @@ async def upsert_turns(s: AsyncSession, call: Call, turns: list[dict[str, Any]])
 async def apply_event(s: AsyncSession, call: Call, event_type: str, payload: dict[str, Any]) -> None:
     if event_type == "agent_joined" and call.state == CallState.CREATED:
         call.state = CALL.check(CallState(call.state), CallState.ACTIVE)
-    elif event_type == "answered":  # phone calls: the length is counted from the moment the borrower picks up
+    elif event_type == "answered":  # phone calls: the length is counted from the moment the patient picks up
         call.started_at = datetime.now(UTC)
     elif event_type == "dial_failed":
         reason = str(payload.get("reason", "dial_failed"))

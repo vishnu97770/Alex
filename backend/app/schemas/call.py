@@ -11,7 +11,7 @@ class CreateCallRequest(BaseModel):
 class CreateCallResponse(BaseModel):
     call_id: str
     livekit_url: str
-    token: str  # phone calls: listen-only (the browser follows the call; the agent talks to the borrower)
+    token: str  # phone calls: listen-only (the browser follows the call; the agent talks to the patient)
     mode: str = "web"  # web | phone
 
 
