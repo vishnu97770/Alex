@@ -4,36 +4,37 @@ import { errorMessage, usePreviewBulkCsvMutation } from '../api/api'
 import { useAppDispatch, useAppSelector } from '../app/hooks'
 import { forgetCsvFiles, rememberCsvFile } from '../features/bulk/files'
 import { csvCleared, csvUploaded, selectCsvFiles } from '../features/bulk/slice'
-import { formatAmount } from '../lib/money'
+import { formatAppointment, reasonLabel, REASONS } from '../lib/reasons'
 
 export const MAX_BYTES = 1024 * 1024 // the server enforces the same limit
 
 const SAMPLE = [
-    'name,phone,amount_due,deadline,lender,loan_reference,notes',
-    'Ravi Kumar,+919876543210,5200.50,2026-12-05,Sunrise Bank,LN-10234,',
-    'Asha Rao,+919812345678,12000,10/12/2026,Sunrise Bank,LN-10571,Prefers Hindi',
+    'name,phone,reason,appointment_date,appointment_time,doctor,clinic,patient_reference,notes',
+    'Ravi Kumar,+919876543210,appointment_reminder,2026-12-09,10:30,Dr. Mehta (Cardiology),Sunrise Hospital,UHID-10234,Fasting blood test: nothing to eat after 10 PM',
+    'Asha Rao,+919812345678,post_visit_followup,28/11/2026,,Orthopaedics,Sunrise Hospital,UHID-10571,Prefers Hindi',
+    'Meena Shah,+919811122233,preventive_care,,,,Sunrise Hospital,,Due for the annual flu vaccination',
 ].join('\n')
 
 const COLUMNS = [
-    { name: 'name', note: 'Name of the person to call', required: true },
+    { name: 'name', note: 'Name of the patient to call', required: true },
     { name: 'phone', note: 'Mobile number, with country code (e.g. +919876543210)', required: true },
-    { name: 'amount_due', note: 'Amount overdue, e.g. 5200 or 5200.50', required: true },
-    { name: 'deadline', note: 'Date to pay by: 2026-12-05 or 05/12/2026 (day first)', required: true },
-    { name: 'lender', note: 'Bank or lender name' },
-    { name: 'currency', note: '3-letter code; INR if left out' },
-    { name: 'loan_reference', note: 'Loan or account reference' },
-    { name: 'notes', note: 'Anything else about this borrower' },
+    {
+        name: 'reason',
+        note: `Why the clinic is calling: ${REASONS.map((r) => r.value).join(', ')}. An appointment reminder if left out`,
+    },
+    {
+        name: 'appointment_date',
+        note: 'The appointment or visit: 2026-12-09 or 09/12/2026 (day first). Required for appointment reminders',
+    },
+    { name: 'appointment_time', note: 'For example 10:30, 16:45 or 4:45 PM' },
+    { name: 'doctor', note: 'Doctor or department' },
+    { name: 'clinic', note: 'Clinic or hospital the agent calls for' },
+    { name: 'patient_reference', note: 'Patient ID, UHID or file number' },
+    {
+        name: 'notes',
+        note: 'Instructions or what is due (required for the reason “other”). No diagnoses or results',
+    },
 ]
-
-const formatDate = (iso) => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-    if (!m) return iso
-    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(undefined, {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-    })
-}
 
 /** Client-side checks before upload; the server re-checks everything. */
 export function checkFile(file) {
@@ -95,17 +96,18 @@ function PreviewTable({ result, fileName, onClear }) {
                 />
                 Show only rows that need attention
             </label>
-            <div className="table-wrap" tabIndex={0} role="region" aria-label="Borrowers in the file">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Patients in the file">
                 <table className="bulk-table">
                     <thead>
                         <tr>
                             <th scope="col">Line</th>
                             <th scope="col">Name</th>
                             <th scope="col">Phone</th>
-                            <th scope="col">Amount due</th>
-                            <th scope="col">Deadline</th>
-                            <th scope="col">Lender</th>
-                            <th scope="col">Loan ref.</th>
+                            <th scope="col">Reason</th>
+                            <th scope="col">Appointment</th>
+                            <th scope="col">Doctor</th>
+                            <th scope="col">Clinic</th>
+                            <th scope="col">Patient ref.</th>
                             <th scope="col">Status</th>
                         </tr>
                     </thead>
@@ -115,12 +117,17 @@ function PreviewTable({ result, fileName, onClear }) {
                                 <td className="num">{r.line}</td>
                                 <td>{r.name || '—'}</td>
                                 <td className="mono">{r.phone || '—'}</td>
-                                <td className="num">
-                                    {r.valid ? formatAmount(r.amount, r.currency) : r.amount || '—'}
+                                <td>{reasonLabel(r.reason) ?? (r.reason || '—')}</td>
+                                <td>
+                                    {r.valid && r.appointment_date
+                                        ? formatAppointment(r.appointment_date, r.appointment_time)
+                                        : [r.appointment_date, r.appointment_time]
+                                              .filter(Boolean)
+                                              .join(' ') || '—'}
                                 </td>
-                                <td>{r.valid ? formatDate(r.deadline) : r.deadline || '—'}</td>
-                                <td>{r.lender || '—'}</td>
-                                <td>{r.loan_reference || '—'}</td>
+                                <td>{r.doctor || '—'}</td>
+                                <td>{r.clinic || '—'}</td>
+                                <td>{r.patient_reference || '—'}</td>
                                 <td>
                                     {r.valid ? (
                                         <span className="row-ok">Ready</span>
@@ -141,7 +148,7 @@ function PreviewTable({ result, fileName, onClear }) {
                         ))}
                         {rows.length === 0 && (
                             <tr>
-                                <td colSpan={8} className="muted center">
+                                <td colSpan={9} className="muted center">
                                     Every row is ready.
                                 </td>
                             </tr>
@@ -246,7 +253,7 @@ export default function BulkCalling() {
                             </div>
                             <p className="muted">
                                 The first row names the columns. Common spellings are recognised too (for
-                                example “Mobile Number”, “Due Date”, “Bank”).
+                                example “Mobile Number”, “Appointment Date”, “Hospital”, “UHID”).
                             </p>
                             <table className="bulk-table format-table">
                                 <thead>
