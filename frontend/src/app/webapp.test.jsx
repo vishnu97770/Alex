@@ -79,7 +79,7 @@ const callsPerDay = () => json({ tz: 'UTC', today: '2026-11-18', days: DAYS })
 const AGENT = {
     aid: 'a1',
     name: 'Maya',
-    role: 'Loan-Recovery Agent',
+    role: 'Patient Follow-up Receptionist',
     voice: 'female',
     status: 'free',
     system_prompt: 'You are Maya.',
@@ -89,7 +89,7 @@ const DASHBOARD = {
     tz: 'UTC',
     today: '2026-11-18',
     calls_today: 0,
-    promises: { promised: 0, of: 0 },
+    confirmations: { confirmed: 0, of: 0 },
     reply_seconds: null,
     replies: 0,
     need_person: 0,
@@ -163,7 +163,7 @@ describe('dashboard', () => {
     const FULL = {
         ...DASHBOARD,
         calls_today: 4,
-        promises: { promised: 1, of: 3 },
+        confirmations: { confirmed: 1, of: 3 },
         reply_seconds: 2.6,
         replies: 9,
         need_person: 1,
@@ -172,11 +172,11 @@ describe('dashboard', () => {
                 call_id: 'c1',
                 at: TODAY,
                 phone_last4: '5678',
-                amount: '12000.00',
-                currency: 'INR',
+                reason: 'appointment_reminder',
+                appointment_date: '2026-12-09',
                 status: 'done',
                 outcome: 'completed',
-                promise_to_pay: true,
+                patient_confirmed: true,
                 escalation_needed: false,
                 sentiment: 'calm',
                 length_seconds: 190,
@@ -185,11 +185,11 @@ describe('dashboard', () => {
                 call_id: 'c2',
                 at: TODAY,
                 phone_last4: null,
-                amount: null,
-                currency: null,
+                reason: null,
+                appointment_date: null,
                 status: 'done',
                 outcome: 'escalated',
-                promise_to_pay: false,
+                patient_confirmed: false,
                 escalation_needed: true,
                 sentiment: 'unknown',
                 length_seconds: 62,
@@ -199,7 +199,7 @@ describe('dashboard', () => {
             {
                 call_id: 'c1',
                 index: 0,
-                action: 'Send the UPI link',
+                action: 'Call back to confirm a morning slot',
                 owner: 'agent',
                 due: null,
                 done: false,
@@ -208,8 +208,8 @@ describe('dashboard', () => {
             {
                 call_id: 'c1',
                 index: 1,
-                action: 'Pay 6,000',
-                owner: 'caller',
+                action: 'Bring previous reports',
+                owner: 'patient',
                 due: 'Friday',
                 done: true,
                 at: TODAY,
@@ -240,12 +240,12 @@ describe('dashboard', () => {
         expect(router.state.location.pathname).toBe('/profile/u1')
     })
 
-    it('the four figures come from the server: calls today vs yesterday, promise rate, reply time, need a person', async () => {
+    it('the four figures come from the server: calls today vs yesterday, confirmation rate, reply time, need a person', async () => {
         const calls = dashboardApi()
         renderAt('/dashboard/u1')
         const card = async (name) => screen.findByRole('region', { name })
         expect(await card('Calls today')).toHaveTextContent('4+1 vs yesterday') // Tue 3 -> Wed 4
-        expect(await card('Promise-to-pay rate')).toHaveTextContent('33%1 of 3 calls')
+        expect(await card('Confirmation rate')).toHaveTextContent('33%1 of 3 calls')
         expect(await card('Avg reply time')).toHaveTextContent('2.6 sTarget under 2 s')
         expect(await card('Need a person')).toHaveTextContent('1Review now')
         const req = calls.find((c) => c.key === 'GET /users/u1/dashboard').req
@@ -255,7 +255,7 @@ describe('dashboard', () => {
     it('with no data yet the figures say so instead of showing made-up numbers', async () => {
         dashboardApi({ ...DASHBOARD })
         renderAt('/dashboard/u1')
-        expect(await screen.findByRole('region', { name: 'Promise-to-pay rate' })).toHaveTextContent(
+        expect(await screen.findByRole('region', { name: 'Confirmation rate' })).toHaveTextContent(
             '—No summarised calls today',
         )
         expect(screen.getByRole('region', { name: 'Avg reply time' })).toHaveTextContent('—No replies today')
@@ -276,14 +276,14 @@ describe('dashboard', () => {
         expect(chart.querySelectorAll('rect.dash-bar.today')).toHaveLength(1)
     })
 
-    it('lists recent calls with masked phone, amount, outcome, mood and length', async () => {
+    it('lists recent calls with masked phone, reason, outcome, mood and length', async () => {
         dashboardApi()
         renderAt('/dashboard/u1')
         const table = await screen.findByRole('table')
         const rows = within(table).getAllByRole('row').slice(1)
         expect(rows[0]).toHaveTextContent('•••• 5678')
-        expect(rows[0]).toHaveTextContent('12,000')
-        expect(rows[0]).toHaveTextContent('Promise to pay')
+        expect(rows[0]).toHaveTextContent('Appointment reminder')
+        expect(rows[0]).toHaveTextContent('Confirmed')
         expect(rows[0]).toHaveTextContent('Calm')
         expect(rows[0]).toHaveTextContent('3:10')
         expect(rows[1]).toHaveTextContent('Escalate')
@@ -303,12 +303,12 @@ describe('dashboard', () => {
             },
         })
         renderAt('/dashboard/u1')
-        const box = await screen.findByRole('checkbox', { name: 'Send the UPI link' })
+        const box = await screen.findByRole('checkbox', { name: 'Call back to confirm a morning slot' })
         expect(box).not.toBeChecked()
         const actions = screen.getByRole('region', { name: 'Next actions' })
         expect(within(actions).getByText('Maya')).toBeInTheDocument() // "agent" shown as the agent's name
-        expect(screen.getByRole('checkbox', { name: 'Pay 6,000' })).toBeChecked()
-        expect(screen.getByText('Borrower · done')).toBeInTheDocument()
+        expect(screen.getByRole('checkbox', { name: 'Bring previous reports' })).toBeChecked()
+        expect(screen.getByText('Patient · done')).toBeInTheDocument()
         await userEvent.click(box)
         await waitFor(() => expect(box).toBeChecked())
         expect(body).toEqual({ done: true })
@@ -321,7 +321,7 @@ describe('dashboard', () => {
                 json({ error: { message: 'Next action not found' } }, 404),
         })
         renderAt('/dashboard/u1')
-        const box = await screen.findByRole('checkbox', { name: 'Send the UPI link' })
+        const box = await screen.findByRole('checkbox', { name: 'Call back to confirm a morning slot' })
         await userEvent.click(box)
         expect(await screen.findByRole('alert')).toHaveTextContent('Next action not found')
         expect(box).not.toBeChecked()

@@ -14,10 +14,10 @@ const json = (b, status = 200) =>
 const AGENT = {
     aid: 'a1',
     name: 'Ava',
-    role: 'Loan-Recovery Agent',
+    role: 'Patient Follow-up Receptionist',
     voice: 'male',
     status: 'free',
-    system_prompt: 'You are Ava, a Loan-Recovery Agent.\n# Conduct',
+    system_prompt: 'You are Ava, a patient follow-up receptionist.\n# Conduct',
     created_at: '2026-11-18T10:00:00Z',
 }
 
@@ -147,7 +147,7 @@ describe('your agent: the agent tile and details', () => {
         expect(screen.getByRole('heading', { name: 'Ava' })).toBeInTheDocument()
         expect(screen.getByText('Voice').nextElementSibling).toHaveTextContent('Male')
         expect(screen.getByLabelText('System prompt')).toHaveTextContent(
-            'You are Ava, a Loan-Recovery Agent.',
+            'You are Ava, a patient follow-up receptionist.',
         )
         expect(screen.getByRole('button', { name: 'Rename Agent' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Delete Agent' })).toBeInTheDocument()
@@ -209,18 +209,19 @@ describe('bulk calling', () => {
         total: 2,
         valid: 1,
         invalid: 1,
-        columns: { name: 'name', phone: 'phone', amount: 'amount_due', deadline: 'deadline' },
+        columns: { name: 'name', phone: 'phone', reason: 'reason', appointment_date: 'appointment_date' },
         ignored_columns: ['extra'],
         rows: [
             {
                 line: 2,
                 name: 'Ravi Kumar',
                 phone: '+919876543210',
-                amount: '5200.50',
-                currency: 'INR',
-                deadline: '2026-12-05',
-                lender: 'Sunrise Bank',
-                loan_reference: 'LN-1',
+                reason: 'appointment_reminder',
+                appointment_date: '2026-12-09',
+                appointment_time: '10:30',
+                doctor: 'Dr. Mehta',
+                clinic: 'Sunrise Hospital',
+                patient_reference: 'UHID-1',
                 notes: '',
                 valid: true,
                 errors: [],
@@ -230,14 +231,18 @@ describe('bulk calling', () => {
                 line: 3,
                 name: 'Bad Row',
                 phone: '12345',
-                amount: '-3',
-                currency: 'INR',
-                deadline: '',
-                lender: '',
-                loan_reference: '',
+                reason: 'appointment_reminder',
+                appointment_date: '',
+                appointment_time: '',
+                doctor: '',
+                clinic: '',
+                patient_reference: '',
                 notes: '',
                 valid: false,
-                errors: ['Deadline is missing', 'Phone: enter a valid phone number'],
+                errors: [
+                    'Phone: enter a valid phone number',
+                    'Appointment date is missing (an appointment reminder needs it)',
+                ],
                 warnings: [],
             },
         ],
@@ -256,10 +261,13 @@ describe('bulk calling', () => {
         expect(await screen.findByRole('heading', { name: 'Bulk Calling' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Download sample CSV' })).toBeInTheDocument()
         await userEvent.upload(screen.getByLabelText('CSV file of people to call'), csv('name,phone\n'))
-        const table = await screen.findByRole('region', { name: 'Borrowers in the file' })
+        const table = await screen.findByRole('region', { name: 'Patients in the file' })
         expect(within(table).getByText('Ravi Kumar')).toBeInTheDocument()
         expect(within(table).getByText('Ready')).toBeInTheDocument()
-        expect(within(table).getByText('Deadline is missing')).toBeInTheDocument()
+        expect(within(table).getByText(/Appointment date is missing/)).toBeInTheDocument()
+        expect(within(table).getAllByText('Appointment reminder')).toHaveLength(2)
+        expect(within(table).getByText('Sunrise Hospital')).toBeInTheDocument()
+        expect(within(table).getByText(/Dec.*2026/)).toBeInTheDocument()
         expect(screen.getByText('Ignored column(s): extra')).toBeInTheDocument()
         const post = seen.find((c) => c.key === 'POST /users/u1/bulk-calls/preview').req
         expect(post.headers.get('content-type')).toBe('text/csv')
@@ -273,12 +281,12 @@ describe('bulk calling', () => {
         mockApi({
             ...base,
             'POST /users/u1/bulk-calls/preview': () =>
-                json({ error: { message: 'Missing required column(s): Deadline.' } }, 422),
+                json({ error: { message: 'Missing required column(s): Phone.' } }, 422),
         })
         renderAt('/bulk-calling/u1')
         const input = await screen.findByLabelText('CSV file of people to call')
         await userEvent.upload(input, csv('name\n'))
-        expect(await screen.findByRole('alert')).toHaveTextContent('Missing required column(s): Deadline.')
+        expect(await screen.findByRole('alert')).toHaveTextContent('Missing required column(s): Phone.')
         await userEvent.upload(input, new File(['x'], 'people.txt', { type: 'text/csv' }), {
             applyAccept: false,
         })

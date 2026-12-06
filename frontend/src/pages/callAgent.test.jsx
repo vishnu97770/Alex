@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { checkCallForm, normalizeAmount, normalizePhone } from '../components/CallAgent/CallAgent'
+import { checkCallForm, normalizePhone } from '../components/CallAgent/CallAgent'
 import { routes } from '../app/router'
 import { makeStore } from '../app/store'
 import { csvUploaded } from '../features/bulk/slice'
@@ -38,20 +38,21 @@ const ME = { uid: 'u1', username: 'Ann', email: 'ann@example.com', avatar_url: n
 const AGENT = {
     aid: 'a1',
     name: 'Ava',
-    role: 'Loan-Recovery Agent',
+    role: 'Patient Follow-up Receptionist',
     voice: 'male',
     status: 'free',
-    system_prompt: 'You are Ava, a Loan-Recovery Agent.',
+    system_prompt: 'You are Ava, a patient follow-up receptionist.',
     created_at: '2026-11-18T10:00:00Z',
 }
+const APPOINTMENT = '2099-12-09' // always in the future: a reminder for a past date is refused
 const SUMMARY = {
-    title: 'Asha agreed to pay',
-    summary: 'Asha will pay the pending amount by Friday.',
-    key_points: ['Missed October EMI'],
+    title: 'Asha confirmed her appointment',
+    summary: 'Asha will come in for her appointment with Dr. Mehta.',
+    key_points: ['Will bring her previous reports'],
     agent_commitments_and_next_actions: [
-        { action: 'Confirm payment', owner: 'lender', due_if_stated: 'Friday' },
+        { action: 'Keep the morning slot', owner: 'clinic', due_if_stated: null },
     ],
-    call_outcome: 'promise_to_pay',
+    call_outcome: 'completed',
     sentiment: 'neutral',
     escalation_needed: false,
 }
@@ -77,7 +78,7 @@ const backend = (agent = AGENT, extra = {}) =>
         'GET /auth/me': () => json(ME),
         'GET /users/u1/agent': () => json(agent),
         'GET /users/u1/stats/calls-per-day': () => json({ days: [] }),
-        'POST /users/u1/collections/calls': () =>
+        'POST /users/u1/followups/calls': () =>
             json({ call_id: 'c1', livekit_url: 'wss://lk', token: 'tok-1' }),
         'POST /calls/c1/end': () => json({ status: 'ending' }),
         ...extra,
@@ -91,7 +92,7 @@ function renderAt(path, store = makeStore()) {
     )
     return { router, store }
 }
-const posts = (seen) => seen.filter((c) => c.key === 'POST /users/u1/collections/calls')
+const posts = (seen) => seen.filter((c) => c.key === 'POST /users/u1/followups/calls')
 async function openMenu() {
     await userEvent.click(await screen.findByRole('button', { name: 'Call Agent' }))
     return screen.getByRole('menu', { name: 'Type of call' })
@@ -109,30 +110,50 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('call form validation', () => {
-    it('accepts phone numbers with a country code and amounts with up to 2 decimals', () => {
+    it('accepts phone numbers with a country code and checks what each reason needs', () => {
         expect(normalizePhone('+91 98765-43210')).toBe('+919876543210')
         expect(normalizePhone('(+1) 555.123.4567')).toBe('+15551234567')
         for (const bad of ['12345', '0123456789', 'abcdefghijk', '+91 98765 43210 12345'])
             expect(normalizePhone(bad)).toBeNull()
-        expect(normalizeAmount('12,000')).toBe('12000.00')
-        expect(normalizeAmount('₹ 5200.5')).toBe('5200.50')
-        for (const bad of ['0', '-5', '10.123', 'abc', '2000000000']) expect(normalizeAmount(bad)).toBeNull()
-        expect(
-            Object.keys(checkCallForm({ name: ' ', phone: '', amount: '', deadline: '', context: ' ' })),
-        ).toEqual(['name', 'phone', 'amount', 'deadline', 'context'])
-        expect(
-            checkCallForm({
-                name: 'Asha Rao',
-                phone: '+919876543210',
-                amount: '1',
-                deadline: '2026-11-30',
-                context: 'ok',
-            }),
-        ).toEqual({})
-        // the server refuses a one-letter name, so the form says so first
-        expect(checkCallForm({ name: 'A', phone: '', amount: '', deadline: '', context: '' }).name).toMatch(
-            /full name/,
+        const TODAY = '2026-12-05'
+        const form = {
+            name: 'Asha Rao',
+            phone: '+919876543210',
+            clinic: 'Sunrise Hospital',
+            reason: 'appointment_reminder',
+            date: '2026-12-09',
+            time: '',
+            doctor: '',
+            context: '',
+        }
+        expect(checkCallForm(form, TODAY)).toEqual({})
+        const empty = {
+            name: ' ',
+            phone: '',
+            clinic: '',
+            reason: 'appointment_reminder',
+            date: '',
+            time: '',
+            doctor: '',
+            context: ' ',
+        }
+        expect(Object.keys(checkCallForm(empty, TODAY))).toEqual(['name', 'phone', 'clinic', 'date'])
+        // a reminder for a date that has passed is refused; other reasons may be about a past visit
+        expect(checkCallForm({ ...form, date: '2026-12-01' }, TODAY).date).toMatch(/already passed/)
+        expect(checkCallForm({ ...form, reason: 'post_visit_followup', date: '2026-12-01' }, TODAY)).toEqual(
+            {},
         )
+        expect(checkCallForm({ ...form, reason: 'test_results', date: '' }, TODAY)).toEqual({})
+        expect(
+            checkCallForm({ ...form, date: '', reason: 'test_results', time: '10:00' }, TODAY).time,
+        ).toBeDefined()
+        expect(checkCallForm({ ...form, reason: 'other' }, TODAY).context).toMatch(
+            /why the clinic is calling/,
+        )
+        expect(checkCallForm({ ...form, reason: 'loan' }, TODAY).reason).toBeDefined()
+        // the server refuses one-letter names, so the form says so first
+        expect(checkCallForm({ ...form, name: 'A' }, TODAY).name).toMatch(/full name/)
+        expect(checkCallForm({ ...form, doctor: 'D' }, TODAY).doctor).toMatch(/full name/)
     })
 })
 
@@ -165,16 +186,39 @@ describe('your agent: Call Agent button', () => {
 })
 
 describe('individual call', () => {
-    it('opens a pop-up with name, phone, pending amount, deadline and call context; Cancel closes it and calls no one', async () => {
+    it('opens a pop-up with patient, phone, clinic, reason, appointment and call context; Cancel closes it and calls no one', async () => {
         const seen = backend()
         renderAt('/agent/u1')
         const dialog = await openIndividual()
-        expect(within(dialog).getByLabelText('Client name')).toHaveFocus()
+        expect(within(dialog).getByLabelText('Patient name')).toHaveFocus()
         expect(within(dialog).getByLabelText('Phone number')).toBeInTheDocument()
-        expect(within(dialog).getByLabelText('Payment deadline')).toHaveAttribute('type', 'date')
-        expect(within(dialog).getByLabelText('Pending amount')).toBeInTheDocument()
-        expect(within(dialog).getByLabelText('Call context').tagName).toBe('TEXTAREA')
+        expect(within(dialog).getByLabelText('Clinic or hospital')).toBeInTheDocument()
+        const reason = within(dialog).getByLabelText('Reason for the call')
+        expect(reason).toHaveValue('appointment_reminder')
+        expect(
+            within(reason)
+                .getAllByRole('option')
+                .map((o) => o.textContent),
+        ).toEqual([
+            'Appointment reminder',
+            'Missed appointment',
+            'Follow-up after a visit',
+            'Test results ready',
+            'Medicine refill reminder',
+            'Check-up or vaccination due',
+            'Other',
+        ])
+        expect(within(dialog).getByLabelText('Appointment date')).toHaveAttribute('type', 'date')
+        expect(within(dialog).getByLabelText('Appointment time (optional)')).toHaveAttribute('type', 'time')
+        expect(within(dialog).getByLabelText('Doctor or department (optional)')).toBeInTheDocument()
+        expect(within(dialog).getByLabelText('Call context (optional)').tagName).toBe('TEXTAREA')
         expect(within(dialog).getByText('The agent will speak in its male voice.')).toBeInTheDocument()
+        // the date is optional for reasons that are not about an upcoming appointment; "other" needs the context
+        await userEvent.selectOptions(reason, 'test_results')
+        expect(within(dialog).getByLabelText('Appointment or visit date (optional)')).toBeInTheDocument()
+        expect(within(dialog).getByText(/Never shares the results/)).toBeInTheDocument()
+        await userEvent.selectOptions(reason, 'other')
+        expect(within(dialog).getByLabelText('Call context')).toBeRequired()
         await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
         expect(screen.queryByRole('dialog')).toBeNull()
         expect(screen.getByRole('button', { name: /^Ava, Free/ })).toBeInTheDocument()
@@ -186,22 +230,22 @@ describe('individual call', () => {
         renderAt('/agent/u1')
         const dialog = await openIndividual()
         await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Call' }))
-        expect(within(dialog).getByText('Enter the client’s name.')).toBeInTheDocument()
-        expect(within(dialog).getByText(/Enter the client’s phone number/)).toBeInTheDocument()
-        expect(within(dialog).getByText('Choose the payment deadline.')).toBeInTheDocument()
-        expect(within(dialog).getByText('Enter the pending amount.')).toBeInTheDocument()
-        expect(within(dialog).getByText(/Add some context/)).toBeInTheDocument()
+        expect(within(dialog).getByText('Enter the patient’s name.')).toBeInTheDocument()
+        expect(within(dialog).getByText(/Enter the patient’s phone number/)).toBeInTheDocument()
+        expect(within(dialog).getByText('Enter the name of the clinic or hospital.')).toBeInTheDocument()
+        expect(within(dialog).getByText('Choose the appointment date.')).toBeInTheDocument()
         await userEvent.type(within(dialog).getByLabelText('Phone number'), '12345')
-        await userEvent.type(within(dialog).getByLabelText('Pending amount'), '-4')
-        await userEvent.type(within(dialog).getByLabelText('Call context'), 'Missed two EMIs')
+        fireEvent.change(within(dialog).getByLabelText('Appointment date'), {
+            target: { value: '2001-01-01' },
+        })
         await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Call' }))
         expect(within(dialog).getByLabelText('Phone number')).toHaveAttribute('aria-invalid', 'true')
         expect(within(dialog).getByText(/valid phone number/)).toBeInTheDocument()
-        expect(within(dialog).getByText(/greater than zero/)).toBeInTheDocument()
+        expect(within(dialog).getByText(/already passed/)).toBeInTheDocument()
         expect(posts(seen)).toHaveLength(0)
     })
 
-    it('Confirm sends the client details to the agent, opens the Call Page, and shows the summary after hang-up', async () => {
+    it('Confirm sends the patient details to the agent, opens the Call Page, and shows the summary after hang-up', async () => {
         let summaryReady = false
         const seen = backend(AGENT, {
             'GET /calls/c1': () =>
@@ -214,16 +258,20 @@ describe('individual call', () => {
         })
         const { router } = renderAt('/agent/u1')
         const dialog = await openIndividual()
-        await userEvent.type(within(dialog).getByLabelText('Client name'), 'Asha Rao')
-        fireEvent.change(within(dialog).getByLabelText('Payment deadline'), {
-            target: { value: '2026-11-30' },
-        })
+        await userEvent.type(within(dialog).getByLabelText('Patient name'), 'Asha Rao')
         await userEvent.type(within(dialog).getByLabelText('Phone number'), '+91 98123 45678')
-        await userEvent.type(within(dialog).getByLabelText('Pending amount'), '12,000')
-        expect(within(dialog).getByText(/12,000\.00/)).toBeInTheDocument() // shown as currency
+        await userEvent.type(within(dialog).getByLabelText('Clinic or hospital'), 'Sunrise Hospital')
+        fireEvent.change(within(dialog).getByLabelText('Appointment date'), {
+            target: { value: APPOINTMENT },
+        })
+        fireEvent.change(within(dialog).getByLabelText('Appointment time (optional)'), {
+            target: { value: '10:30' },
+        })
+        expect(within(dialog).getByText(/Dec.*2099/)).toBeInTheDocument() // the appointment, as the user reads it
+        await userEvent.type(within(dialog).getByLabelText('Doctor or department (optional)'), 'Dr. Mehta')
         await userEvent.type(
-            within(dialog).getByLabelText('Call context'),
-            'Asha Rao{Enter}Missed the October EMI',
+            within(dialog).getByLabelText('Call context (optional)'),
+            'Fasting blood test{Enter}Bring previous reports',
         )
         const confirm = within(dialog).getByRole('button', { name: 'Confirm Call' })
         await userEvent.dblClick(confirm)
@@ -232,20 +280,23 @@ describe('individual call', () => {
         await waitFor(() => expect(router.state.location.pathname).toBe('/call/u1'))
         expect(posts(seen)).toHaveLength(1)
         expect(await posts(seen)[0].req.json()).toEqual({
-            borrower_name: 'Asha Rao',
+            patient_name: 'Asha Rao',
             phone: '+919812345678',
-            amount: '12000.00',
-            currency: 'INR',
-            due_date: '2026-11-30',
-            context: 'Asha Rao\nMissed the October EMI',
+            clinic: 'Sunrise Hospital',
+            reason: 'appointment_reminder',
+            appointment_date: APPOINTMENT,
+            appointment_time: '10:30',
+            doctor: 'Dr. Mehta',
+            context: 'Fasting blood test\nBring previous reports',
             mode: 'web', // phone calls are not set up in this test
         })
         expect(room.joined).toEqual([{ url: 'wss://lk', token: 'tok-1' }]) // the room the server created for it
         expect(screen.queryByRole('dialog')).toBeNull()
 
-        // Call Page: client header, sphere follows the call, conversation in order
+        // Call Page: patient header, sphere follows the call, conversation in order
         expect(screen.getByRole('heading', { name: 'Individual call' })).toBeInTheDocument()
         expect(screen.getByText(/5678/)).toHaveTextContent('••••••••5678')
+        expect(screen.getByText(/Appointment reminder/)).toBeInTheDocument()
         expect(screen.getByTestId('sphere')).toHaveAttribute('data-mode', 'connecting')
         act(() => {
             room.cb.onStatus('connected')
@@ -275,25 +326,24 @@ describe('individual call', () => {
         expect(within(panel).getByText(/Generating summary/)).toBeInTheDocument()
         summaryReady = true
         expect(
-            await within(panel).findByText('Asha agreed to pay', {}, { timeout: 4000 }),
+            await within(panel).findByText('Asha confirmed her appointment', {}, { timeout: 4000 }),
         ).toBeInTheDocument()
         expect(screen.getByRole('link', { name: 'Back to Your Agent' })).toHaveAttribute('href', '/agent/u1')
     })
 
     it('shows the server error in the pop-up and lets the user try again', async () => {
         backend(AGENT, {
-            'POST /users/u1/collections/calls': () =>
+            'POST /users/u1/followups/calls': () =>
                 json({ error: { message: 'Create your agent before placing calls.' } }, 409),
         })
         renderAt('/agent/u1')
         const dialog = await openIndividual()
-        await userEvent.type(within(dialog).getByLabelText('Client name'), 'Asha Rao')
-        fireEvent.change(within(dialog).getByLabelText('Payment deadline'), {
-            target: { value: '2026-11-30' },
-        })
+        await userEvent.type(within(dialog).getByLabelText('Patient name'), 'Asha Rao')
         await userEvent.type(within(dialog).getByLabelText('Phone number'), '+919812345678')
-        await userEvent.type(within(dialog).getByLabelText('Pending amount'), '500')
-        await userEvent.type(within(dialog).getByLabelText('Call context'), 'Context')
+        await userEvent.type(within(dialog).getByLabelText('Clinic or hospital'), 'Sunrise Hospital')
+        fireEvent.change(within(dialog).getByLabelText('Appointment date'), {
+            target: { value: APPOINTMENT },
+        })
         await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Call' }))
         expect(await within(dialog).findByRole('alert')).toHaveTextContent('Create your agent')
         expect(within(dialog).getByRole('button', { name: 'Confirm Call' })).toBeEnabled()
@@ -363,7 +413,7 @@ describe('bulk call', () => {
             await screen.findByLabelText('CSV file of people to call'),
             new File(['name,phone\n'], 'october.csv', { type: 'text/csv' }),
         )
-        await screen.findByRole('region', { name: 'Borrowers in the file' })
+        await screen.findByRole('region', { name: 'Patients in the file' })
         await act(() => router.navigate('/agent/u1'))
         const dialog = await openBulk()
         expect(dialog).toHaveAccessibleName('Bulk Call')
@@ -396,7 +446,7 @@ describe('dashboard while a call is live', () => {
                     tz: 'UTC',
                     today: '2026-11-18',
                     calls_today: 1,
-                    promises: { promised: 0, of: 0 },
+                    confirmations: { confirmed: 0, of: 0 },
                     reply_seconds: null,
                     replies: 0,
                     need_person: 0,
@@ -440,13 +490,12 @@ describe('phone calls (once the Twilio trunk is set up)', () => {
         return screen.getByRole('dialog')
     }
     const fill = async (dialog) => {
-        await userEvent.type(within(dialog).getByLabelText('Client name'), 'Asha Rao')
-        fireEvent.change(within(dialog).getByLabelText('Payment deadline'), {
-            target: { value: '2026-11-30' },
-        })
+        await userEvent.type(within(dialog).getByLabelText('Patient name'), 'Asha Rao')
         await userEvent.type(within(dialog).getByLabelText('Phone number'), '+91 98123 45678')
-        await userEvent.type(within(dialog).getByLabelText('Pending amount'), '12000')
-        await userEvent.type(within(dialog).getByLabelText('Call context'), 'Asha Rao')
+        await userEvent.type(within(dialog).getByLabelText('Clinic or hospital'), 'Sunrise Hospital')
+        fireEvent.change(within(dialog).getByLabelText('Appointment date'), {
+            target: { value: APPOINTMENT },
+        })
     }
 
     it('without the trunk there is no choice: every call is a browser call', async () => {
@@ -457,10 +506,10 @@ describe('phone calls (once the Twilio trunk is set up)', () => {
         expect(within(dialog).getByRole('button', { name: 'Confirm Call' })).toBeInTheDocument()
     })
 
-    it('"Call their phone" dials the borrower and the browser only listens, showing where the phone is', async () => {
+    it('"Call their phone" dials the patient and the browser only listens, showing where the phone is', async () => {
         const seen = backend(AGENT, {
             ...phoneOn,
-            'POST /users/u1/collections/calls': () =>
+            'POST /users/u1/followups/calls': () =>
                 json({ call_id: 'c1', livekit_url: 'wss://lk', token: 'listen-1', mode: 'phone' }),
             'GET /calls/c1': () =>
                 json({ id: 'c1', summary_status: 'READY', summary: null, end_reason: 'busy', turns: [] }),
@@ -476,17 +525,17 @@ describe('phone calls (once the Twilio trunk is set up)', () => {
         await userEvent.click(within(dialog).getByRole('button', { name: 'Call now' }))
 
         expect((await posts(seen)[0].req.json()).mode).toBe('phone')
-        expect(room.opts).toEqual({ listenOnly: true }) // no microphone: the agent talks to the borrower
+        expect(room.opts).toEqual({ listenOnly: true }) // no microphone: the agent talks to the patient
         expect(await screen.findByRole('heading', { name: 'Phone call' })).toBeInTheDocument()
         act(() => room.cb.onStatus('connected'))
-        expect(screen.getByText('Calling the borrower…')).toBeInTheDocument()
+        expect(screen.getByText('Calling the patient…')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Mute' })).toBeNull()
         act(() => room.cb.onPhoneStatus('ringing'))
         expect(screen.getByText('Ringing…')).toBeInTheDocument()
         act(() => room.cb.onPhoneStatus('active'))
         expect(screen.getByText('On the phone')).toBeInTheDocument()
 
-        // the borrower did not pick up: the agent ends the call and the page says why
+        // the patient did not pick up: the agent ends the call and the page says why
         act(() => room.cb.onDisconnected())
         expect(await screen.findByText('The call did not connect: Busy.')).toBeInTheDocument()
     })
@@ -533,9 +582,9 @@ describe('phone calls (once the Twilio trunk is set up)', () => {
         const { router } = renderAt('/bulk-calling/u1')
         await userEvent.upload(
             await screen.findByLabelText('CSV file of people to call'),
-            new File(['name,phone,amount,deadline\n'], 'october.csv', { type: 'text/csv' }),
+            new File(['name,phone,reason\n'], 'october.csv', { type: 'text/csv' }),
         )
-        await screen.findByRole('region', { name: 'Borrowers in the file' })
+        await screen.findByRole('region', { name: 'Patients in the file' })
         await act(() => router.navigate('/agent/u1'))
         const dialog = await openBulk()
         expect(within(dialog).getByText(/phone each person in turn/)).toBeInTheDocument()
@@ -543,7 +592,7 @@ describe('phone calls (once the Twilio trunk is set up)', () => {
 
         const start = seen.find((c) => c.key === 'POST /users/u1/bulk-calls')
         expect(new URL(start.req.url).searchParams.get('file_name')).toBe('october.csv')
-        expect(await start.req.text()).toBe('name,phone,amount,deadline\n') // the uploaded bytes
+        expect(await start.req.text()).toBe('name,phone,reason\n') // the uploaded bytes
         const list = await within(dialog).findByRole('list', { name: 'People in this bulk call' })
         expect(within(list).getByText('Calling now…')).toBeInTheDocument()
         expect(within(list).getByText('•••• 3210')).toBeInTheDocument()
