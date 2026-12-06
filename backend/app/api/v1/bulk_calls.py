@@ -52,7 +52,7 @@ async def start_bulk_call(
 async def current_bulk_call(
     user: User = Depends(get_user_for_uid), session: AsyncSession = Depends(get_session)
 ) -> dict[str, Any] | None:
-    """The latest bulk run with each borrower's status (only the last 4 digits of their number), or null."""
+    """The latest bulk run with each patient's status (only the last 4 digits of their number), or null."""
     job = await bulk_jobs_service.current(session, user.uid)
     return await bulk_jobs_service.job_out(session, job) if job else None
 

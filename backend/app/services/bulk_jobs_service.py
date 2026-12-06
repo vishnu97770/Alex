@@ -1,8 +1,8 @@
-"""Bulk calling: the valid rows of an uploaded CSV become a job whose borrowers the user's agent phones one at a time.
+"""Bulk calling: the valid rows of an uploaded CSV become a job whose patients the user's agent phones one at a time.
 
 A background loop (`run_forever`) calls `tick` every few seconds. Each tick first closes the item whose call has ended,
 then, for running jobs, places the next call when the agent is free and no other bulk call is in progress (one call
-at a time keeps the agent worker inside its memory limit). A borrower's full number is kept only until their call
+at a time keeps the agent worker inside its memory limit). A patient's full number is kept only until their call
 ends; only its last four digits are ever returned.
 """
 
@@ -10,7 +10,6 @@ import asyncio
 import logging
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -19,9 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.core.errors import AppError, Conflict, NotFound
 from app.db.models import Agent, BulkJob, BulkJobItem, Call, User
-from app.services import agent_service, bulk_csv_service, collections_service
+from app.services import agent_service, bulk_csv_service, followup_service
 from app.services.call_service import DIAL_FAILURES
-from app.services.collections_prompt import BorrowerDetails
+from app.services.followup_prompt import PatientDetails
 
 log = logging.getLogger("bulk")
 
@@ -58,8 +57,8 @@ async def job_out(s: AsyncSession, job: BulkJob) -> dict[str, Any]:
                 "seq": i.seq,
                 "name": i.name,
                 "phone_last4": i.phone_last4,
-                "amount": i.amount,
-                "currency": i.currency,
+                "reason": i.reason,
+                "appointment_date": i.appointment_date.isoformat() if i.appointment_date else None,
                 "status": i.status,
                 "result": i.result,
                 "call_id": str(i.call_id) if i.call_id else None,
@@ -98,11 +97,12 @@ async def create_job(s: AsyncSession, settings: Settings, user: User, data: byte
                 name=r["name"],
                 phone=r["phone"],
                 phone_last4=r["phone"][-4:],
-                amount=r["amount"],
-                currency=r["currency"],
-                deadline=date.fromisoformat(r["deadline"]) if r["deadline"] else None,
-                lender=r["lender"],
-                loan_reference=r["loan_reference"],
+                reason=r["reason"],
+                appointment_date=date.fromisoformat(r["appointment_date"]) if r["appointment_date"] else None,
+                appointment_time=r["appointment_time"],
+                doctor=r["doctor"],
+                clinic=r["clinic"],
+                patient_reference=r["patient_reference"],
                 notes=r["notes"],
             )
         )
@@ -137,18 +137,19 @@ async def _skip_pending(s: AsyncSession, job_id: uuid.UUID, why: str) -> None:
         i.status, i.result, i.phone = "skipped", why, None
 
 
-def _borrower(i: BulkJobItem) -> BorrowerDetails:
-    notes = f"Loan reference: {i.loan_reference}" if i.loan_reference else ""
+def _patient(i: BulkJobItem) -> PatientDetails:
+    notes = f"Patient reference: {i.patient_reference}" if i.patient_reference else ""
     if i.notes:
         notes = f"{notes}\n{i.notes}".strip()
     assert i.phone is not None
-    return BorrowerDetails(
+    return PatientDetails(
         name=i.name,
         phone=i.phone,
-        amount=Decimal(i.amount),
-        bank=i.lender,
-        currency=i.currency,
-        due_date=i.deadline,
+        reason=i.reason,
+        clinic=i.clinic,
+        doctor=i.doctor,
+        appointment_date=i.appointment_date,
+        appointment_time=i.appointment_time,
         notes=notes,
     )
 
@@ -186,7 +187,7 @@ async def _start_next(s: AsyncSession, settings: Settings, job: BulkJob) -> None
     pending.status = "calling"
     await s.commit()
     try:
-        call, _ = await collections_service.call_borrower(s, settings, user, agent, _borrower(pending), phone=True)
+        call, _ = await followup_service.call_patient(s, settings, user, agent, _patient(pending), phone=True)
     except AppError:  # dispatch failed; the call (if created) is already marked failed
         log.warning("bulk call could not be started", extra={"job_id": str(job.id), "seq": pending.seq})
         pending.status, pending.result, pending.phone = "done", "dial_failed", None
