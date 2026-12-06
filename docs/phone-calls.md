@@ -1,6 +1,6 @@
 # Real phone calls (Twilio → LiveKit)
 
-The agent can phone borrowers' real numbers, for individual calls and for bulk calls. Phone calls stay
+The agent can phone patients' real numbers, for individual calls and for bulk calls. Phone calls stay
 **switched off** until `SIP_OUTBOUND_TRUNK_ID` is set; until then the app behaves exactly as before
 (browser calls only, and Bulk Call says that calling is not switched on).
 
@@ -9,7 +9,7 @@ The agent can phone borrowers' real numbers, for individual calls and for bulk c
 1. The backend creates the call (direction `OUTBOUND`, the number in `calls.dial_to`), dispatches the agent
    into a new LiveKit room through the API, and gives the user's browser a listen-only token.
 2. The agent fetches `/internal/calls/{id}/context`, which carries `dial: {to, trunk_id, ringing_timeout_s}`,
-   and dials through the LiveKit outbound trunk → Twilio Elastic SIP trunk → the borrower's phone, waiting
+   and dials through the LiveKit outbound trunk → Twilio Elastic SIP trunk → the patient's phone, waiting
    until they answer.
 3. Answered: the agent links its session to the phone participant only, greets, and the call runs as usual
    (transcript, summary, Dashboard). The browser hears both sides and shows Ringing / On the phone.

@@ -2,9 +2,9 @@
 
 # 🎙️ Alex
 
-### AI Loan-Recovery voice agents that call, listen and follow up, in English and हिन्दी
+### Calm AI receptionists that call patients with reminders and follow-ups, in English and हिन्दी
 
-*Create one agent, give it a name and a voice, and let it call borrowers. Every call ends with a live transcript and a structured summary.*
+*Create one agent, give it a name and a voice, and let it call patients for your clinic. Every call ends with a live transcript and a structured summary.*
 
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)
@@ -23,13 +23,13 @@
 
 | | |
 |---|---|
-| 🤖 **One agent per user** | A Loan-Recovery Agent with your chosen name and voice (Male or Female). |
-| 📞 **Individual calls** | Give the client's name, phone, pending amount, payment deadline and notes. The agent opens with *"Hello, am I speaking with …?"* |
+| 🤖 **One agent per user** | A Patient Follow-up Receptionist with your chosen name and voice (Male or Female). |
+| 📞 **Individual calls** | Give the patient's name, phone, clinic, the reason for the call, the appointment (date, time, doctor) and notes. The agent opens with *"Hello, am I speaking with …?"* |
 | 📋 **Bulk calls** | Upload a CSV; the agent works through it one person at a time, with pause, resume and cancel. |
-| 🗣️ **English and Hindi** | The agent answers in the language the borrower last spoke, and switches the moment they do, with a matching voice. |
-| 📅 **Holds the deadline** | Never agrees to a later date: notes it as the borrower's *request* and offers a callback from the lender's team. |
-| 📝 **Live transcript and summary** | Every call gets a transcript and a summary: outcome, mood, promise to pay, whether a person is needed, next actions. |
-| 📊 **Dashboard** | Today's calls, promise-to-pay rate, reply time and next actions, plus the last 7 days at a glance. |
+| 🗣️ **English and Hindi** | The agent answers in the language the patient last spoke, and switches the moment they do, with a matching voice. |
+| 🩺 **Seven kinds of call** | Appointment reminder, missed appointment, follow-up after a visit, test results ready (never disclosed), medicine refill, check-up or vaccination due, and other. Reschedules are noted as *requests* for the clinic to confirm. |
+| 📝 **Live transcript and summary** | Every call gets a transcript and a summary: outcome, mood, whether the patient confirmed, whether a person is needed, next actions. |
+| 📊 **Dashboard** | Today's calls, confirmation rate, reply time and next actions, plus the last 7 days at a glance. |
 | ☎️ **Real phone calls** | Through Twilio, built in and **off until set up** ([docs/phone-calls.md](docs/phone-calls.md)). |
 
 ## 📈 Status
@@ -56,9 +56,9 @@ sequenceDiagram
     participant B as Backend (FastAPI)
     participant L as LiveKit Cloud
     participant A as Agent worker
-    participant P as Borrower
+    participant P as Patient
 
-    U->>B: Start a call (name, phone, amount, deadline, notes)
+    U->>B: Start a call (patient, phone, clinic, reason, appointment, notes)
     B->>B: Write this call's own prompt
     B-->>U: Room token
     U->>L: Join the room
@@ -72,7 +72,7 @@ sequenceDiagram
         A->>P: Spoken reply
         A->>B: Transcript turn
     end
-    A->>B: Summary (outcome, mood, promise to pay, next actions)
+    A->>B: Summary (outcome, mood, patient confirmed, next actions)
     B-->>U: Transcript, summary and Dashboard update
 ```
 
@@ -89,13 +89,14 @@ sequenceDiagram
 - **Off by default:** a Gemini Live speech-to-speech mode (`AGENT_VOICE_MODE=realtime`) exists, but on this project's long prompt it dropped greetings and misheard noise.
 
 ### The agent's rules
-Every agent shares one system prompt ([`collections_prompt.py`](backend/app/services/collections_prompt.py)); only its name and voice differ. Each call gets its own copy with that borrower's details and your notes. In short, the agent:
+Every agent shares one system prompt ([`followup_prompt.py`](backend/app/services/followup_prompt.py)); only its name and voice differ. Each call gets its own copy with that patient's details, the reason for the call and your notes. In short, the agent:
 
-- **States what it is:** an AI assistant calling on behalf of the lender.
-- **Verifies first:** it says nothing about a loan until the person confirms their name. A different name is never a confirmation.
-- **Holds the deadline:** it never agrees to a later date and calls one a *request*. The only consequence it may state is one fixed sentence: *"Late charges will be added under your loan agreement."*
-- **Is respectful:** it never threatens, shames or pressures, and never mentions legal action or contacting family or employers.
-- **Puts hardship first:** job loss, illness, bereavement or an emergency gets empathy and a callback offer, not pressure.
+- **States what it is:** an AI assistant calling on behalf of the clinic. It is a receptionist, never a doctor or nurse.
+- **Protects privacy:** it says nothing about the reason for the call or the patient's health until the person confirms their name (a different name is never a confirmation). To a family member or a voicemail it gives only its name, the clinic and a request to call back.
+- **Never gives medical advice:** no diagnosis, no interpretation of symptoms or results, no advice on medicines. Test results are never disclosed, not even whether they are normal. Clinical questions get a callback from the clinic's doctor or nurse.
+- **Never books by itself:** it cannot see the clinic's schedule, so reschedules, cancellations and new bookings are noted as *requests* with preferred days and times, and the clinic confirms them.
+- **Handles emergencies:** if the person describes possible emergency symptoms, it stops and tells them, in fixed words, to call 112 (or 108 for an ambulance) or go to the nearest emergency department; for thoughts of self-harm it also gives the Tele MANAS helpline, 14416. These are Indian numbers; change them in `followup_prompt.py` for other countries.
+- **Stays calm and kind:** no pressure, no guilt for a missed appointment, respect for a "no", and condolences if told the patient has passed away.
 
 ## 🧭 Pages
 
@@ -107,8 +108,8 @@ and, at the bottom, a card with your agent's name and whether it is Free or In a
 |---|---|---|
 | `/home` | `Landing.jsx` | 🌐 Public landing page (sections in `frontend/src/features/landing/`) |
 | `/checkin` | `CheckinPage.jsx` | 🔐 Sign in or create an account: email and password, or Google when it is configured |
-| `/dashboard/:uid` | `Dashboard.jsx` | 📊 Greeting and date, and a *Live · mm:ss · Return to call* pill during a call. Four figures for today: calls (vs yesterday), promise-to-pay rate, average reply time (2 s target) and calls needing a person. A 7-day bar chart. The 5 most recent calls (time, masked phone, amount, outcome, mood, length). Next actions from today's summaries, with tick-boxes saved on the server. A *Start a call* card. Search is marked **Soon** |
-| `/agent/:uid` | `YourAgent.jsx` | 🤖 Create your agent (name and voice); its tile shows Free or In-Call. The details show its system prompt and voice, with Rename and Delete. **Call Agent** opens the **Individual Call** pop-up (client name, phone, pending amount, payment deadline, call context; once phone calls are set up, also *Call their phone* or *Try it in the browser*) or the **Bulk Call** pop-up (the CSV queue, with live progress, Pause, Resume and Cancel once phone calls are set up) |
+| `/dashboard/:uid` | `Dashboard.jsx` | 📊 Greeting and date, and a *Live · mm:ss · Return to call* pill during a call. Four figures for today: calls (vs yesterday), confirmation rate, average reply time (2 s target) and calls needing a person. A 7-day bar chart. The 5 most recent calls (time, masked phone, reason, outcome, mood, length). Next actions from today's summaries, with tick-boxes saved on the server. A *Start a call* card. Search is marked **Soon** |
+| `/agent/:uid` | `YourAgent.jsx` | 🤖 Create your agent (name and voice); its tile shows Free or In-Call. The details show its system prompt and voice, with Rename and Delete. **Call Agent** opens the **Individual Call** pop-up (patient name, phone, clinic, reason for the call, appointment date and time, doctor or department, call context; once phone calls are set up, also *Call their phone* or *Try it in the browser*) or the **Bulk Call** pop-up (the CSV queue, with live progress, Pause, Resume and Cancel once phone calls are set up) |
 | `/call/:uid` | `CallPage.jsx` | 🎧 The call in progress (no navbar link): the shape-shifting sphere, the live transcript, Mute and End call. For a phone call you listen in, with Calling, Ringing and On the phone. When the call ends, the summary opens on the right, with the reason if a phone call did not connect, plus *Call again* |
 | `/bulk-calling/:uid` | `BulkCalling.jsx` | 📋 Upload a CSV of people to call. Every row is checked and previewed, and a sample file and the format are offered. The file becomes the Bulk Call queue |
 | `/profile/:uid` | `ProfilePage.jsx` | 👤 Profile picture, username, email, number of agents, a weekly screen-time chart, Log out |
@@ -119,17 +120,21 @@ Any other address goes to `/home`. A signed-in page with someone else's `:uid` g
 <details>
 <summary><b>📋 Bulk Calling CSV format</b></summary>
 
-Header row required. Column names ignore case and punctuation, and common aliases such as "Mobile Number", "Due Date"
-and "Bank" are accepted.
+Header row required. Column names ignore case and punctuation, and common aliases such as "Mobile Number",
+"Appointment Date", "Hospital" and "UHID" are accepted.
 
-- **Required:** `name`, `phone` (with country code), `amount_due`, `deadline`
-- **Optional:** `lender`, `currency` (default INR), `loan_reference`, `notes`
+- **Required:** `name`, `phone` (with country code)
+- **Optional:** `reason` (`appointment_reminder` if left out; also `missed_appointment`, `post_visit_followup`,
+  `test_results`, `medication_refill`, `preventive_care`, `other`, or words such as "refill" or "check-up"),
+  `appointment_date` (required for an appointment reminder), `appointment_time`, `doctor`, `clinic`,
+  `patient_reference`, `notes` (required for `other`)
 
-Dates are ISO (`2026-12-05`) or day-first (`05/12/2026`). Up to 1 MB / 1,000 rows. The page offers a sample file.
+Dates are ISO (`2026-12-05`) or day-first (`05/12/2026`); times such as `10:30`, `16:45` or `4:45 PM`. A reminder
+for a date that has passed is flagged. Up to 1 MB / 1,000 rows. The page offers a sample file.
 </details>
 
 > [!IMPORTANT]
-> **Real phone calls** go LiveKit → Twilio Elastic SIP trunk → the borrower's phone. The agent speaks only once the person
+> **Real phone calls** go LiveKit → Twilio Elastic SIP trunk → the patient's phone. The agent speaks only once the person
 > answers. A call that does not connect is recorded as busy, no answer, declined, invalid number or failed. Bulk calls go
 > **one at a time**, and a number's full digits are kept only until its call ends. Everything stays **off until
 > `SIP_OUTBOUND_TRUNK_ID` is set**, which needs an upgraded Twilio account and a voice number. Set it up with
@@ -268,7 +273,7 @@ All under `/api/v1`, with an httpOnly JWT cookie and `X-CSRF-Token` on writes. P
 | 🔐 Auth | `GET /auth/config` · `POST /auth/register` · `POST /auth/login` · `GET /auth/me` · `POST /auth/logout` · `GET /auth/google/start` · `GET /auth/google/callback` |
 | 👤 User | `GET /users/{uid}` · `PUT\|GET /users/{uid}/avatar` · `GET /users/{uid}/screen-time` · `POST /users/{uid}/screen-time/heartbeat` |
 | 🤖 Agent | `GET\|POST\|PUT\|DELETE /users/{uid}/agent` (create takes `name` and `voice`) |
-| 📞 Calls | `POST /users/{uid}/collections/calls` (`borrower_name`, `phone`, `amount`, `due_date`, `context`, `mode`: `web` or `phone`) · `GET /calls/{id}` · `POST /calls/{id}/end` |
+| 📞 Calls | `POST /users/{uid}/followups/calls` (`patient_name`, `phone`, `reason`, `clinic`, `doctor`, `appointment_date`, `appointment_time`, `context`, `mode`: `web` or `phone`) · `GET /calls/{id}` · `POST /calls/{id}/end` |
 | 📋 Bulk calls | `POST /users/{uid}/bulk-calls/preview` · `POST /users/{uid}/bulk-calls` (raw CSV body) · `GET /users/{uid}/bulk-calls/current` · `POST /users/{uid}/bulk-calls/{job_id}/pause\|resume\|cancel` |
 | 📊 Dashboard | `GET /users/{uid}/dashboard?tz=` · `PUT /users/{uid}/dashboard/next-actions/{call_id}/{index}` · `GET /users/{uid}/stats/calls-per-day?tz=` |
 
