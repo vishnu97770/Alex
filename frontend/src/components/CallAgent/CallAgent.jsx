@@ -12,15 +12,13 @@ import { csvFileFor } from '../../features/bulk/files'
 import { selectCsvFiles, selectReadyCsvFiles } from '../../features/bulk/slice'
 import { useCall } from '../../features/call/CallProvider'
 import { NOT_CONNECTED } from '../../lib/callOutcome'
-import { formatAmount } from '../../lib/money'
+import { CONTEXT_REQUIRED, DATE_REQUIRED, REASONS, formatAppointment } from '../../lib/reasons'
 import { voiceLabel } from '../../lib/voice'
 import { LIVE } from '../../features/call/slice'
 import Modal, { useModalClose } from '../Modal/Modal'
 
-// The server applies the same rules (SoloCallIn); these only give instant feedback.
+// The server applies the same rules (PatientCallIn); these only give instant feedback.
 export const CONTEXT_MAX = 4000
-const MAX_AMOUNT = 1_000_000_000
-const CURRENCY = 'INR'
 
 /** Digits with an optional leading +, 10 to 15 digits, after removing spaces, dashes, dots and brackets. */
 export function normalizePhone(raw) {
@@ -28,29 +26,34 @@ export function normalizePhone(raw) {
     return /^\+?[1-9]\d{9,14}$/.test(p) ? p : null
 }
 
-/** "12,000.50", "₹ 12000" -> "12000.50"; null when not a positive amount with at most 2 decimals. */
-export function normalizeAmount(raw) {
-    const t = raw.replace(/[₹,\s]/g, '').replace(/^(rs\.?|inr)/i, '')
-    if (!/^\d+(\.\d{1,2})?$/.test(t)) return null
-    const n = Number(t)
-    if (!(n > 0) || n > MAX_AMOUNT) return null
-    return n.toFixed(2)
+/** Today in the user's time zone, as YYYY-MM-DD (what <input type="date"> uses). */
+export function localToday(now = new Date()) {
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
 /** Field errors for the Individual Call form (empty object when it is valid). */
-export function checkCallForm({ name, phone, amount, deadline, context }) {
+export function checkCallForm(
+    { name, phone, clinic, reason, date, time, doctor, context },
+    today = localToday(),
+) {
     const errors = {}
-    if (!name.trim()) errors.name = 'Enter the client’s name.'
-    else if (name.trim().length < 2) errors.name = 'Enter the client’s full name.'
-    if (!phone.trim()) errors.phone = 'Enter the client’s phone number.'
+    if (!name.trim()) errors.name = 'Enter the patient’s name.'
+    else if (name.trim().length < 2) errors.name = 'Enter the patient’s full name.'
+    if (!phone.trim()) errors.phone = 'Enter the patient’s phone number.'
     else if (!normalizePhone(phone))
         errors.phone =
             'Enter a valid phone number: 10 to 15 digits, with the country code (e.g. +91 98765 43210).'
-    if (!amount.trim()) errors.amount = 'Enter the pending amount.'
-    else if (!normalizeAmount(amount))
-        errors.amount = 'Enter an amount greater than zero, with at most 2 decimal places.'
-    if (!deadline) errors.deadline = 'Choose the payment deadline.'
-    if (!context.trim()) errors.context = 'Add some context about the client and their loan.'
+    if (!clinic.trim()) errors.clinic = 'Enter the name of the clinic or hospital.'
+    else if (clinic.trim().length < 2) errors.clinic = 'Enter the full name of the clinic or hospital.'
+    if (!REASONS.some((r) => r.value === reason)) errors.reason = 'Choose why the clinic is calling.'
+    if (!date && DATE_REQUIRED.has(reason)) errors.date = 'Choose the appointment date.'
+    else if (date && reason === 'appointment_reminder' && date < today)
+        errors.date = 'This date has already passed. To follow up a missed appointment, choose that reason.'
+    if (time && !date) errors.time = 'Choose the appointment date as well.'
+    if (doctor.trim().length === 1) errors.doctor = 'Enter the doctor’s or department’s full name.'
+    if (!context.trim() && CONTEXT_REQUIRED.has(reason))
+        errors.context = 'Say why the clinic is calling this patient.'
     else if (context.length > CONTEXT_MAX)
         errors.context = `Keep the context under ${CONTEXT_MAX} characters.`
     return errors
@@ -58,10 +61,10 @@ export function checkCallForm({ name, phone, amount, deadline, context }) {
 
 const CONTEXT_HINT = [
     'For example:',
-    '• Lender and loan reference',
-    '• Original loan amount and what is still pending',
-    '• Past repayments and missed payments',
-    '• Earlier calls or messages, and anything else the agent should know',
+    '• Preparation: fasting, reports or documents to bring, arriving early',
+    '• What is due: a check-up, a vaccination, a prescription renewal',
+    '• Earlier calls or messages, and the patient’s preferred language',
+    'Do not include diagnoses or test results: the agent never shares them.',
 ].join('\n')
 
 function Field({ id, label, error, hint, children }) {
@@ -99,16 +102,27 @@ const CALL_MODES = [
     {
         value: 'web',
         label: 'Try it in the browser',
-        hint: 'You play the client yourself, with your microphone.',
+        hint: 'You play the patient yourself, with your microphone.',
     },
 ]
+
+const EMPTY_FORM = {
+    name: '',
+    phone: '',
+    clinic: '',
+    reason: 'appointment_reminder',
+    date: '',
+    time: '',
+    doctor: '',
+    context: '',
+}
 
 function IndividualCallForm({ onStarted, onBusyChange, voice }) {
     const close = useModalClose()
     const { start } = useCall()
     const phoneCalls = useAuthConfigQuery().data?.phone_calls === true
     const [mode, setMode] = useState('phone')
-    const [form, setForm] = useState({ name: '', phone: '', amount: '', deadline: '', context: '' })
+    const [form, setForm] = useState(EMPTY_FORM)
     const [touched, setTouched] = useState({})
     const [submitted, setSubmitted] = useState(false)
     const [busy, setBusy] = useState(false)
@@ -117,17 +131,22 @@ function IndividualCallForm({ onStarted, onBusyChange, voice }) {
     const ids = {
         name: useId(),
         phone: useId(),
-        amount: useId(),
-        deadline: useId(),
+        clinic: useId(),
+        reason: useId(),
+        date: useId(),
+        time: useId(),
+        doctor: useId(),
         context: useId(),
         mode: useId(),
     }
     const errors = checkCallForm(form)
     const shown = (f) => (submitted || touched[f] ? errors[f] : undefined)
-    const amount = normalizeAmount(form.amount)
     const set = (f) => (e) => setForm((s) => ({ ...s, [f]: e.target.value }))
     const blur = (f) => () => setTouched((t) => ({ ...t, [f]: true }))
     const describedBy = (f, hint) => (shown(f) ? `${ids[f]}-error` : hint ? `${ids[f]}-hint` : undefined)
+    const reason = REASONS.find((r) => r.value === form.reason) ?? REASONS[0]
+    const dateRequired = DATE_REQUIRED.has(form.reason)
+    const contextRequired = CONTEXT_REQUIRED.has(form.reason)
 
     const submit = async (e) => {
         e.preventDefault()
@@ -139,11 +158,13 @@ function IndividualCallForm({ onStarted, onBusyChange, voice }) {
         onBusyChange(true)
         try {
             const id = await start({
-                borrower_name: form.name.trim(),
+                patient_name: form.name.trim(),
                 phone: normalizePhone(form.phone),
-                amount,
-                currency: CURRENCY,
-                due_date: form.deadline,
+                clinic: form.clinic.trim(),
+                reason: form.reason,
+                appointment_date: form.date || null,
+                appointment_time: form.date ? form.time : '',
+                doctor: form.doctor.trim(),
                 context: form.context.trim(),
                 mode: phoneCalls ? mode : 'web',
             })
@@ -164,7 +185,7 @@ function IndividualCallForm({ onStarted, onBusyChange, voice }) {
     return (
         <form className="modal-form" noValidate onSubmit={(e) => void submit(e)}>
             <p className="muted modal-lead">
-                Your agent will speak as if it is calling this client, using the details below.
+                Your agent will call this patient for the clinic, calmly, using the details below.
             </p>
             <VoiceNote voice={voice} />
             {serverError && (
@@ -174,9 +195,9 @@ function IndividualCallForm({ onStarted, onBusyChange, voice }) {
             )}
             <Field
                 id={ids.name}
-                label="Client name"
+                label="Patient name"
                 error={shown('name')}
-                hint="The agent opens with “Am I speaking with …?”"
+                hint="The agent opens with “Am I speaking with …?” and says nothing else until they confirm"
             >
                 <input
                     id={ids.name}
@@ -211,63 +232,115 @@ function IndividualCallForm({ onStarted, onBusyChange, voice }) {
                 />
             </Field>
             <Field
-                id={ids.amount}
-                label="Pending amount"
-                error={shown('amount')}
-                hint={amount ? formatAmount(amount, CURRENCY) : 'In Indian rupees (INR)'}
-            >
-                <div className="input-affix">
-                    <span aria-hidden>₹</span>
-                    <input
-                        id={ids.amount}
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        placeholder="12,000"
-                        value={form.amount}
-                        onChange={set('amount')}
-                        onBlur={blur('amount')}
-                        maxLength={20}
-                        required
-                        aria-invalid={!!shown('amount')}
-                        aria-describedby={describedBy('amount', true)}
-                        disabled={busy}
-                    />
-                </div>
-            </Field>
-            <Field
-                id={ids.deadline}
-                label="Payment deadline"
-                error={shown('deadline')}
-                hint="The agent does not agree to pay after this date"
+                id={ids.clinic}
+                label="Clinic or hospital"
+                error={shown('clinic')}
+                hint="The agent calls on its behalf"
             >
                 <input
-                    id={ids.deadline}
-                    type="date"
-                    value={form.deadline}
-                    onChange={set('deadline')}
-                    onBlur={blur('deadline')}
+                    id={ids.clinic}
+                    type="text"
+                    autoComplete="organization"
+                    placeholder="Sunrise Multispeciality Hospital"
+                    value={form.clinic}
+                    onChange={set('clinic')}
+                    onBlur={blur('clinic')}
+                    maxLength={80}
                     required
-                    aria-invalid={!!shown('deadline')}
-                    aria-describedby={describedBy('deadline', true)}
+                    aria-invalid={!!shown('clinic')}
+                    aria-describedby={describedBy('clinic', true)}
+                    disabled={busy}
+                />
+            </Field>
+            <Field id={ids.reason} label="Reason for the call" error={shown('reason')} hint={reason.hint}>
+                <select
+                    id={ids.reason}
+                    value={form.reason}
+                    onChange={set('reason')}
+                    onBlur={blur('reason')}
+                    required
+                    aria-invalid={!!shown('reason')}
+                    aria-describedby={describedBy('reason', true)}
+                    disabled={busy}
+                >
+                    {REASONS.map((r) => (
+                        <option key={r.value} value={r.value}>
+                            {r.label}
+                        </option>
+                    ))}
+                </select>
+            </Field>
+            <Field
+                id={ids.date}
+                label={dateRequired ? 'Appointment date' : 'Appointment or visit date (optional)'}
+                error={shown('date')}
+                hint={
+                    form.date
+                        ? formatAppointment(form.date, form.time)
+                        : dateRequired
+                          ? 'The appointment the agent reminds them of'
+                          : 'The appointment or visit this call is about, if any'
+                }
+            >
+                <input
+                    id={ids.date}
+                    type="date"
+                    value={form.date}
+                    onChange={set('date')}
+                    onBlur={blur('date')}
+                    required={dateRequired}
+                    aria-invalid={!!shown('date')}
+                    aria-describedby={describedBy('date', true)}
+                    disabled={busy}
+                />
+            </Field>
+            <Field id={ids.time} label="Appointment time (optional)" error={shown('time')}>
+                <input
+                    id={ids.time}
+                    type="time"
+                    value={form.time}
+                    onChange={set('time')}
+                    onBlur={blur('time')}
+                    aria-invalid={!!shown('time')}
+                    aria-describedby={describedBy('time', false)}
+                    disabled={busy}
+                />
+            </Field>
+            <Field
+                id={ids.doctor}
+                label="Doctor or department (optional)"
+                error={shown('doctor')}
+                hint="For example “Dr. Mehta” or “Cardiology OPD”"
+            >
+                <input
+                    id={ids.doctor}
+                    type="text"
+                    autoComplete="off"
+                    placeholder="Dr. Mehta, Cardiology"
+                    value={form.doctor}
+                    onChange={set('doctor')}
+                    onBlur={blur('doctor')}
+                    maxLength={80}
+                    aria-invalid={!!shown('doctor')}
+                    aria-describedby={describedBy('doctor', true)}
                     disabled={busy}
                 />
             </Field>
             <Field
                 id={ids.context}
-                label="Call context"
+                label={contextRequired ? 'Call context' : 'Call context (optional)'}
                 error={shown('context')}
                 hint={`${form.context.length.toLocaleString()} / ${CONTEXT_MAX.toLocaleString()}`}
             >
                 <textarea
                     id={ids.context}
-                    rows={7}
+                    rows={6}
                     placeholder={CONTEXT_HINT}
                     value={form.context}
                     onChange={set('context')}
                     onBlur={blur('context')}
                     maxLength={CONTEXT_MAX}
-                    required
+                    required={contextRequired}
                     aria-invalid={!!shown('context')}
                     aria-describedby={describedBy('context', true)}
                     disabled={busy}
@@ -616,7 +689,7 @@ export default function CallAgent({ uid, voice }) {
                 <div className="call-menu" role="menu" id={menuId} aria-label="Type of call">
                     <button type="button" role="menuitem" onClick={() => pick('individual')}>
                         <strong>Individual Call</strong>
-                        <span className="muted">Talk to your agent as one client</span>
+                        <span className="muted">Talk to your agent as one patient</span>
                     </button>
                     <button type="button" role="menuitem" onClick={() => pick('bulk')}>
                         <strong>Bulk Call</strong>

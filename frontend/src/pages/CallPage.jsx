@@ -8,20 +8,20 @@ import Sphere, { sphereMode } from '../components/Sphere/Sphere'
 import SummaryPanel from '../components/SummaryCard/SummaryPanel'
 import { useCall } from '../features/call/CallProvider'
 import { selectEntries } from '../features/transcript/slice'
-import { formatAmount } from '../lib/money'
 import { usePrefersReducedMotion } from '../lib/usePrefersReducedMotion'
 import { NOT_CONNECTED } from '../lib/callOutcome'
+import { formatAppointment, reasonLabel } from '../lib/reasons'
 
 const SUMMARY_POLL_MS = 2500 // the agent writes the summary a few seconds after the call ends
 
-/** "+91 •••• ••5678": enough to recognise the client without putting the full number on screen. */
+/** "+91 •••• ••5678": enough to recognise the patient without putting the full number on screen. */
 const maskPhone = (phone) => {
     const digits = phone.replace(/[^\d+]/g, '')
     return digits.length > 4 ? `${digits.slice(0, -4).replace(/\d/g, '•')}${digits.slice(-4)}` : digits
 }
 
 /**
- * The individual call with the user's Loan-Recovery Agent: the same page the Manager used. Conversation and the
+ * The individual call with the user's Patient Follow-up Receptionist agent. Conversation and the
  * shape-shifting sphere in the middle; once the call ends, the summary opens on the right.
  */
 export default function CallPage() {
@@ -59,8 +59,11 @@ export default function CallPage() {
                 <header className="call-head">
                     <h1 className="call-title">{mode === 'phone' ? 'Phone call' : 'Individual call'}</h1>
                     <p className="muted call-client">
-                        <span className="mono">{maskPhone(client.phone)}</span> · Pending{' '}
-                        {formatAmount(client.amount, client.currency)}
+                        <span className="mono">{maskPhone(client.phone)}</span>
+                        {reasonLabel(client.reason) && <> · {reasonLabel(client.reason)}</>}
+                        {client.appointment_date && (
+                            <> · {formatAppointment(client.appointment_date, client.appointment_time)}</>
+                        )}
                     </p>
                     {ended && NOT_CONNECTED[call?.end_reason] && (
                         <p className="banner notice" role="status">

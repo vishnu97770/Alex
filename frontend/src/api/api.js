@@ -91,10 +91,11 @@ export const api = createApi({
       invalidatesTags: ['Agent', 'Me', 'CallsPerDay', 'Dashboard'],
     }),
     // --- calls made by the agent ---
-    /** Individual call: phone, amount and client context in; a LiveKit room the browser joins out. The context is
-     * written into this call's own Loan-Recovery prompt on the server, so the agent has it before it speaks. */
+    /** Individual call: the patient, the reason and the appointment in; a LiveKit room the browser joins out. The
+     * details are written into this call's own receptionist prompt on the server, so the agent has them before it
+     * speaks. */
     createAgentCall: b.mutation({
-      query: ({ uid, ...body }) => ({ url: `/users/${uid}/collections/calls`, method: 'POST', body }),
+      query: ({ uid, ...body }) => ({ url: `/users/${uid}/followups/calls`, method: 'POST', body }),
       invalidatesTags: ['Agent', 'CallsPerDay', 'Dashboard'],
     }),
     getCall: b.query({ query: (id) => `/calls/${id}`, providesTags: (_r, _e, id) => [{ type: 'Call', id }] }),
@@ -159,7 +160,7 @@ export const api = createApi({
       }),
       invalidatesTags: ['Bulk', 'Agent', 'Dashboard'],
     }),
-    /** The latest bulk run (null when there has been none), each borrower with only the last 4 digits. */
+    /** The latest bulk run (null when there has been none), each patient with only the last 4 digits. */
     getBulkCall: b.query({ query: (uid) => `/users/${uid}/bulk-calls/current`, providesTags: ['Bulk'] }),
     controlBulkCall: b.mutation({
       query: ({ uid, jobId, action }) => ({
