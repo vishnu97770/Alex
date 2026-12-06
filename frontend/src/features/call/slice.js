@@ -8,7 +8,7 @@ export const initialState = {
   currentCallId: null,
   error: null,
   connectedAt: null, // ms timestamp of the first 'connected' of this call (the Live timer counts from it)
-  mode: 'web', // web: the user talks to the agent here | phone: the agent calls the borrower's phone
+  mode: 'web', // web: the user talks to the agent here | phone: the agent calls the patient's phone
   phoneStatus: null, // phone calls: dialing | ringing | active | hangup (LiveKit's sip.callStatus)
 }
 export const callSlice = createSlice({

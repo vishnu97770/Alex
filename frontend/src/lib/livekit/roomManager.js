@@ -17,8 +17,8 @@ export function isNormalDisconnect(reason) {
   return reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.CLIENT_INITIATED
 }
 export const AGENT_LEFT_GRACE_MS = 1500
-/** Whose words a transcript segment is: the user's (this browser's microphone, or the borrower on the phone) or the
- * agent's. `userTrackSids` are the borrower's phone tracks on a phone call. */
+/** Whose words a transcript segment is: the user's (this browser's microphone, or the patient on the phone) or the
+ * agent's. `userTrackSids` are the patient's phone tracks on a phone call. */
 export function classifySpeaker(trackId, localMicSid, userTrackSids = []) {
   if (!trackId) return 'agent'
   if (localMicSid && trackId === localMicSid) return 'user'
@@ -34,7 +34,7 @@ export class CallRoomManager {
   getLevels() {
     return { user: this.userMeter?.getLevel() ?? 0, agent: this.agentMeter?.getLevel() ?? 0 }
   }
-  /** `listenOnly`: a phone call the user follows from the browser (no microphone; the agent talks to the borrower). */
+  /** `listenOnly`: a phone call the user follows from the browser (no microphone; the agent talks to the patient). */
   async connect(url, token, cb, { listenOnly = false } = {}) {
     this.intentionalClose = false
     const room = new Room({ adaptiveStream: true, dynacast: true })
@@ -65,7 +65,7 @@ export class CallRoomManager {
         this.agentMeter?.close()
         this.agentMeter = createLevelMeter(track.mediaStreamTrack)
       } else {
-        this.userMeter?.close() // on a phone call the borrower is the "user" side of the sphere
+        this.userMeter?.close() // on a phone call the patient is the "user" side of the sphere
         this.userMeter = createLevelMeter(track.mediaStreamTrack)
       }
       // livekit-client does not play remote audio by itself: attach to a hidden <audio> element.

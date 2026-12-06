@@ -16,7 +16,7 @@ import {
 const Ctx = createContext(null)
 
 /**
- * Owns the one LiveKit room for the signed-in user's Loan-Recovery Agent. Mounted by AppLayout, so a call keeps
+ * Owns the one LiveKit room for the signed-in user's Patient Follow-up Receptionist agent. Mounted by AppLayout, so a call keeps
  * running while the user moves between pages; it is only torn down on sign-out (layout unmount).
  */
 export function CallProvider({ children, uid }) {

@@ -13,12 +13,12 @@ const LABEL = {
     ended: 'Call ended',
     failed: 'Call failed',
 }
-// A phone call once the agent is in the room: where the borrower's phone is.
+// A phone call once the agent is in the room: where the patient's phone is.
 const PHONE_LABEL = {
-    dialing: 'Calling the borrower…',
+    dialing: 'Calling the patient…',
     ringing: 'Ringing…',
     active: 'On the phone',
-    hangup: 'The borrower hung up',
+    hangup: 'The patient hung up',
 }
 export default function CallControls({ backTo }) {
     const { status, muted, error, mode, phoneStatus } = useAppSelector((s) => s.call)
