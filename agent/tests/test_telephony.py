@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from livekit import api
 
-from voice_agent.telephony import dial_borrower, dial_request, failure_reason, phone_identity
+from voice_agent.telephony import dial_patient, dial_request, failure_reason, phone_identity
 
 DIAL = {"to": "+919812345678", "trunk_id": "ST_trunk", "ringing_timeout_s": 35}
 CALL = "0b3f8c1e-1d2c-4f5a-9e8d-7c6b5a4f3e2d"
@@ -62,16 +62,16 @@ def test_the_request_waits_for_an_answer_on_the_configured_trunk() -> None:
 
 async def test_answered_call_returns_the_phone_participant() -> None:
     lk = FakeLK()
-    r = await dial_borrower(lk, room="r", call_id=CALL, dial=DIAL)
+    r = await dial_patient(lk, room="r", call_id=CALL, dial=DIAL)
     assert r.answered and r.identity == "phone-0b3f8c1e1d2c" and r.reason is None
     assert len(lk.sip.requests) == 1
 
 
 async def test_busy_line_is_reported_with_its_sip_status() -> None:
-    r = await dial_borrower(FakeLK(sip_error(486, "Busy Here")), room="r", call_id=CALL, dial=DIAL)
+    r = await dial_patient(FakeLK(sip_error(486, "Busy Here")), room="r", call_id=CALL, dial=DIAL)
     assert not r.answered and r.reason == "busy" and r.sip_status_code == 486
 
 
 async def test_unreachable_trunk_is_a_generic_failure() -> None:
-    r = await dial_borrower(FakeLK(RuntimeError("connection refused")), room="r", call_id=CALL, dial=DIAL)
+    r = await dial_patient(FakeLK(RuntimeError("connection refused")), room="r", call_id=CALL, dial=DIAL)
     assert not r.answered and r.reason == "dial_failed" and r.sip_status_code is None

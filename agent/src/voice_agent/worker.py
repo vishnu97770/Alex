@@ -27,7 +27,7 @@ from voice_agent.providers.noise import noise_selector
 from voice_agent.providers.tts import build_hindi_tts
 from voice_agent.providers.vad import load_vad
 from voice_agent.session_factory import build_agent, build_session, speak
-from voice_agent.telephony import dial_borrower
+from voice_agent.telephony import dial_patient
 from voice_agent.tools.base import CallState, ToolContext
 from voice_agent.tools.registry import build_tools
 
@@ -197,9 +197,9 @@ async def entrypoint(ctx: JobContext) -> None:
 
     phone: str | None = None
     dial = context.get("dial")
-    if dial:  # a real phone call: ring the borrower first; the session starts only once they have answered
+    if dial:  # a real phone call: ring the patient first; the session starts only once they have answered
         step("dialing")
-        result = await dial_borrower(ctx.api, room=ctx.room.name, call_id=call_id, dial=dial)
+        result = await dial_patient(ctx.api, room=ctx.room.name, call_id=call_id, dial=dial)
         if not result.answered:
             state.end_reason = result.reason
             try:
@@ -222,7 +222,7 @@ async def entrypoint(ctx: JobContext) -> None:
         audio_input=room_io.AudioInputOptions(noise_cancellation=noise_selector(settings)),
         close_on_disconnect=True,
     )
-    if phone:  # listen to the borrower on the phone only, never to a browser following the call
+    if phone:  # listen to the patient on the phone only, never to a browser following the call
         room_options.participant_identity = phone
     await session.start(agent=agent, room=ctx.room, room_options=room_options)
     step("session_started")

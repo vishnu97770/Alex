@@ -1,4 +1,4 @@
-"""Phone calls: the agent dials the borrower through the LiveKit outbound SIP trunk (Twilio) and waits for an answer,
+"""Phone calls: the agent dials the patient through the LiveKit outbound SIP trunk (Twilio) and waits for an answer,
 so it only starts speaking once a person has picked up."""
 
 import logging
@@ -29,13 +29,13 @@ def failure_reason(sip_status_code: int | None) -> str:
 
 
 def phone_identity(call_id: str) -> str:
-    """The borrower's participant identity in the room; the session listens to this participant only."""
+    """The patient's participant identity in the room; the session listens to this participant only."""
     return f"phone-{call_id.replace('-', '')[:12]}"
 
 
 @dataclass
 class DialResult:
-    identity: str | None  # set when the borrower answered
+    identity: str | None  # set when the patient answered
     reason: str | None = None  # set when they did not: busy | no_answer | declined | invalid_number | dial_failed
     sip_status_code: int | None = None
 
@@ -51,15 +51,15 @@ def dial_request(room: str, call_id: str, dial: dict[str, Any]) -> api.CreateSIP
         sip_call_to=str(dial["to"]),
         participant_identity=phone_identity(call_id),
         participant_name="Phone",
-        wait_until_answered=True,  # returns once the borrower picks up, or raises with the SIP status
+        wait_until_answered=True,  # returns once the patient picks up, or raises with the SIP status
         play_dialtone=False,
     )
     req.ringing_timeout.seconds = int(dial.get("ringing_timeout_s", 40))
     return req
 
 
-async def dial_borrower(lk: Any, *, room: str, call_id: str, dial: dict[str, Any]) -> DialResult:
-    """Rings the borrower and waits. `lk` is a LiveKitAPI (the job context's)."""
+async def dial_patient(lk: Any, *, room: str, call_id: str, dial: dict[str, Any]) -> DialResult:
+    """Rings the patient and waits. `lk` is a LiveKitAPI (the job context's)."""
     req = dial_request(room, call_id, dial)
     try:
         await lk.sip.create_sip_participant(req)
