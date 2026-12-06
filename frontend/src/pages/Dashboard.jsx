@@ -70,7 +70,7 @@ function Stat({ label, value, children }) {
 function Stats({ dash, days }) {
     const today = days.at(-1)?.calls ?? dash.calls_today
     const diff = days.length >= 2 ? today - days.at(-2).calls : null
-    const { promised, of } = dash.promises
+    const { confirmed, of } = dash.confirmations
     const reply = dash.reply_seconds
     return (
         <div className="dash-stats">
@@ -83,10 +83,10 @@ function Stats({ dash, days }) {
                     <Pill>Same as yesterday</Pill>
                 )}
             </Stat>
-            <Stat label="Promise-to-pay rate" value={of > 0 ? `${Math.round((100 * promised) / of)}%` : '—'}>
+            <Stat label="Confirmation rate" value={of > 0 ? `${Math.round((100 * confirmed) / of)}%` : '—'}>
                 {of > 0 ? (
                     <Pill tone="teal">
-                        {promised} of {of} {of === 1 ? 'call' : 'calls'}
+                        {confirmed} of {of} {of === 1 ? 'call' : 'calls'}
                     </Pill>
                 ) : (
                     <Pill>No summarised calls today</Pill>

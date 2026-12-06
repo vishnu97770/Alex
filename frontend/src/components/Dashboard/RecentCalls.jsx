@@ -1,4 +1,5 @@
 import { NOT_CONNECTED } from '../../lib/callOutcome'
+import { reasonLabel } from '../../lib/reasons'
 import Pill from './Pill'
 
 // call_outcome values the summariser uses (contracts/summary_prompt.txt) -> what the table shows.
@@ -11,7 +12,7 @@ const OUTCOMES = {
     failed: { label: 'Failed', tone: 'neutral' },
 }
 
-/** What the Outcome column shows for one call. A promise to pay, or a need for a person, says more than the
+/** What the Outcome column shows for one call. A patient's confirmation, or a need for a person, says more than the
  * generic outcome, so they come first. */
 export function outcomeOf(call) {
     if (call.status === 'live') return { label: 'Live', tone: 'teal' }
@@ -21,7 +22,7 @@ export function outcomeOf(call) {
         return { label: NOT_CONNECTED[call.end_reason], tone }
     }
     if (call.status === 'summarising') return { label: 'Summarising…', tone: 'neutral' }
-    if (call.promise_to_pay) return { label: 'Promise to pay', tone: 'teal', icon: 'check' }
+    if (call.patient_confirmed) return { label: 'Confirmed', tone: 'teal', icon: 'check' }
     if (call.escalation_needed) return OUTCOMES.escalated
     return (
         OUTCOMES[call.outcome] ?? {
@@ -40,20 +41,6 @@ export function callTime(iso, now = new Date()) {
     return sameDay(d, now)
         ? time
         : `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`
-}
-
-/** "₹12,000" for whole amounts, "₹12,000.50" otherwise, in the loan's currency. */
-export function shortAmount(amount, currency) {
-    const n = Number(amount)
-    try {
-        return new Intl.NumberFormat(undefined, {
-            style: 'currency',
-            currency: currency || 'INR',
-            maximumFractionDigits: Number.isInteger(n) ? 0 : 2,
-        }).format(n)
-    } catch {
-        return `${amount} ${currency ?? ''}`.trim()
-    }
 }
 
 const length = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)
@@ -77,10 +64,8 @@ export default function RecentCalls({ calls }) {
                         <thead>
                             <tr>
                                 <th scope="col">Time</th>
-                                <th scope="col">Borrower</th>
-                                <th scope="col" className="num">
-                                    Pending
-                                </th>
+                                <th scope="col">Patient</th>
+                                <th scope="col">Reason</th>
                                 <th scope="col">Outcome</th>
                                 <th scope="col">Mood</th>
                                 <th scope="col" className="num">
@@ -106,9 +91,7 @@ export default function RecentCalls({ calls }) {
                                                 '—'
                                             )}
                                         </td>
-                                        <td className="num">
-                                            {c.amount ? shortAmount(c.amount, c.currency) : '—'}
-                                        </td>
+                                        <td>{reasonLabel(c.reason) ?? '—'}</td>
                                         <td>
                                             <Pill tone={o.tone} icon={o.icon}>
                                                 {o.label}

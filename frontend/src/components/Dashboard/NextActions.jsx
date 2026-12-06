@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { errorMessage, useSetNextActionDoneMutation } from '../../api/api'
 
 const AGENT_OWNERS = new Set(['agent', 'assistant', 'ai', 'ai agent', 'voice agent'])
-const BORROWER_OWNERS = new Set(['caller', 'borrower', 'customer', 'user', 'client'])
+const PATIENT_OWNERS = new Set(['patient', 'caller', 'customer', 'user', 'client'])
 
 /** Who does it: the summary's owner ("agent", "caller", ...) in the words the user knows. */
 export function ownerLabel(owner, agentName) {
     const o = (owner || '').trim().toLowerCase()
     if (AGENT_OWNERS.has(o)) return agentName || 'Your agent'
-    if (BORROWER_OWNERS.has(o)) return 'Borrower'
+    if (PATIENT_OWNERS.has(o)) return 'Patient'
     return owner ? owner.charAt(0).toUpperCase() + owner.slice(1) : ''
 }
 
