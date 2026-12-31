@@ -6,12 +6,14 @@
 
 *Create one agent, give it a name and a voice, and let it call patients for your clinic. Every call ends with a live transcript and a structured summary.*
 
+**Live app: [alex-ashy-three.vercel.app](https://alex-ashy-three.vercel.app)**
+
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)
 ![LiveKit Agents](https://img.shields.io/badge/LiveKit%20Agents-1.8-52AB98)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
-![Railway](https://img.shields.io/badge/deployed%20on-Railway-0B0D0E?logo=railway&logoColor=white)
+[![Vercel](https://img.shields.io/badge/deployed%20on-Vercel-000000?logo=vercel&logoColor=white)](https://alex-ashy-three.vercel.app)
 
 [What it does](#-what-it-does) · [How a call works](#-how-a-call-works) · [Pages](#-pages) · [Quick start](#-quick-start) · [API](#-api) · [Deployment](#%EF%B8%8F-deployment)
 
