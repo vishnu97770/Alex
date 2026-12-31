@@ -6,6 +6,7 @@ from alembic import context
 from app.core.config import get_settings
 from app.db import models  # noqa: F401
 from app.db.base import Base
+from app.db.session import engine_args
 
 target_metadata = Base.metadata
 
@@ -17,7 +18,8 @@ def _run(connection):  # type: ignore[no-untyped-def]
 
 
 async def _online() -> None:
-    engine = create_async_engine(get_settings().database_url)
+    url, options = engine_args(get_settings().database_url)
+    engine = create_async_engine(url, **options)
     async with engine.connect() as conn:
         await conn.run_sync(_run)
     await engine.dispose()

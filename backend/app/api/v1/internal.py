@@ -9,8 +9,10 @@ from app.core.config import Settings, get_settings
 from app.core.security import require_internal_token
 from app.db.session import get_session
 from app.schemas.call import EventIn, SummaryIn, TurnsIn
-from app.services import call_service, summary_service
+from app.services import bulk_jobs_service, call_service, summary_service
 from app.services.context_prompt_generator import JsonGenerator
+
+CALL_ENDED = ("session_closed", "dial_failed")
 
 router = APIRouter(prefix="/internal", tags=["internal"], dependencies=[Depends(require_internal_token)])
 
@@ -31,9 +33,16 @@ async def post_turns(call_id: uuid.UUID, body: TurnsIn, session: AsyncSession = 
 
 
 @router.post("/calls/{call_id}/events")
-async def post_event(call_id: uuid.UUID, body: EventIn, session: AsyncSession = Depends(get_session)) -> dict[str, str]:
+async def post_event(
+    call_id: uuid.UUID,
+    body: EventIn,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, str]:
     call = await call_service.get_call_any(session, call_id)
     await call_service.apply_event(session, call, body.type, body.payload)
+    if body.type in CALL_ENDED:  # the agent is free again: a bulk run can place its next call
+        await bulk_jobs_service.nudge(session, settings)
     return {"status": "ok"}
 
 

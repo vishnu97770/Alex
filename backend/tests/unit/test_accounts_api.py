@@ -179,6 +179,37 @@ async def test_avatar_upload(client: AsyncClient) -> None:
     assert got.status_code == 200 and got.content == PNG and got.headers["content-type"] == "image/png"
 
 
+async def test_avatar_lives_in_the_database_and_old_files_still_show(client: AsyncClient, app_and_sm: Any) -> None:
+    from pathlib import Path
+
+    from app.db.models import User, UserAvatar
+
+    _, sm = app_and_sm
+    u = await register(client)
+    url = f"/api/v1/users/{u['uid']}/avatar"
+    uid = uuid.UUID(str(u["uid"]))
+    legacy = Path(get_settings().upload_dir) / "avatars" / "0123abcd.png"  # uploaded before pictures moved
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    legacy.write_bytes(PNG + b"old")
+    async with sm() as s:
+        user = await s.get(User, uid)
+        user.avatar_path = legacy.name
+        await s.commit()
+    assert (await client.get(url)).content == PNG + b"old"
+
+    gif = b"GIF89a" + b"\x00" * 16
+    assert (await client.put(url, content=PNG)).status_code == 200
+    assert not legacy.exists()  # the old file is cleaned up
+    assert (await client.get(url)).content == PNG
+    assert (await client.put(url, content=gif)).status_code == 200  # replaces the stored picture
+    got = await client.get(url)
+    assert got.content == gif and got.headers["content-type"] == "image/gif"
+    async with sm() as s:
+        row = await s.get(UserAvatar, uid)
+        assert row is not None and row.data == gif and row.media_type == "image/gif"
+    assert not any((Path(get_settings().upload_dir) / "avatars").iterdir())  # nothing new is written to disk
+
+
 async def test_calls_isolated_between_users(client: AsyncClient, other_client: AsyncClient) -> None:
     a = await register(client)
     await register(other_client, "bob@example.com", "Bob")

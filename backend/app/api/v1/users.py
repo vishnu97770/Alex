@@ -3,7 +3,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +11,7 @@ from app.api.auth_deps import get_user_for_uid
 from app.api.v1.auth import user_out
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError, NotFound
-from app.db.models import User
+from app.db.models import User, UserAvatar
 from app.db.session import get_session
 from app.schemas.account import UserOut
 
@@ -25,16 +25,16 @@ _SNIFF = (
     (b"GIF89a", "gif", "image/gif"),
 )
 _MEDIA = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
+_HEADERS = {"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"}
 
 
 class BadImage(AppError):
     status_code, code = 422, "bad_image"
 
 
-def _avatar_dir(settings: Settings) -> Path:
-    d = Path(settings.upload_dir) / "avatars"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+def _legacy_file(settings: Settings, name: str) -> Path:
+    """Where pictures uploaded before they moved into the database were saved (UPLOAD_DIR/avatars)."""
+    return Path(settings.upload_dir) / "avatars" / os.path.basename(name)
 
 
 def _sniff(data: bytes) -> str | None:
@@ -58,7 +58,8 @@ async def upload_avatar(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> UserOut:
-    """Raw image bytes in the body (png, jpeg, gif or webp, up to AVATAR_MAX_BYTES)."""
+    """Raw image bytes in the body (png, jpeg, gif or webp, up to AVATAR_MAX_BYTES). Stored in the database, so it
+    works where servers have no disk of their own (Vercel)."""
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > settings.avatar_max_bytes:
         raise BadImage("Image is too large")
@@ -70,27 +71,37 @@ async def upload_avatar(
     ext = _sniff(bytes(data))
     if ext is None:
         raise BadImage("Only PNG, JPEG, GIF or WebP images are allowed")
-    name = f"{uuid.uuid4().hex}.{ext}"  # non-guessable, never derived from user input
-    (_avatar_dir(settings) / name).write_bytes(bytes(data))
+    picture = await session.get(UserAvatar, user.uid)
+    if picture is None:
+        picture = UserAvatar(uid=user.uid)
+        session.add(picture)
+    picture.media_type, picture.data, picture.updated_at = _MEDIA[ext], bytes(data), datetime.now(UTC)
     old = user.avatar_path
-    user.avatar_path, user.avatar_updated_at = name, datetime.now(UTC)
+    # a fresh non-guessable name each time, never derived from user input; it changes the picture's URL (cache busting)
+    user.avatar_path, user.avatar_updated_at = f"{uuid.uuid4().hex}.{ext}", datetime.now(UTC)
     await session.commit()
-    if old:
-        (_avatar_dir(settings) / os.path.basename(old)).unlink(missing_ok=True)
+    if old:  # a picture from before they were kept in the database
+        try:
+            _legacy_file(settings, old).unlink(missing_ok=True)
+        except OSError:  # read-only or missing upload directory: nothing to clean up
+            pass
     return await user_out(session, user)
 
 
-@router.get("/avatar")
+@router.get("/avatar", response_model=None)
 async def get_avatar(
-    user: User = Depends(get_user_for_uid), settings: Settings = Depends(get_settings)
-) -> FileResponse:
+    user: User = Depends(get_user_for_uid),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
     if not user.avatar_path:
         raise NotFound("No avatar")
-    path = _avatar_dir(settings) / os.path.basename(user.avatar_path)
+    picture = await session.get(UserAvatar, user.uid)
+    if picture is not None:
+        return Response(picture.data, media_type=picture.media_type, headers=_HEADERS)
+    path = _legacy_file(settings, user.avatar_path)
     if not path.is_file():
         raise NotFound("No avatar")
     return FileResponse(
-        path,
-        media_type=_MEDIA.get(path.suffix.lstrip("."), "application/octet-stream"),
-        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+        path, media_type=_MEDIA.get(path.suffix.lstrip("."), "application/octet-stream"), headers=_HEADERS
     )
