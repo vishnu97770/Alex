@@ -16,6 +16,7 @@ from app.api.v1 import (
     auth,
     bulk_calls,
     calls,
+    cron,
     dashboard,
     followup_calls,
     health,
@@ -46,7 +47,8 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         tasks: list[asyncio.Task[None]] = []
-        if settings.env != "test" and settings.gemini_api_key:
+        loops = settings.env != "test" and settings.background_loops  # off on Vercel: see /internal/cron/tick
+        if loops and settings.gemini_api_key:
             from app.api.v1.agent_profiles import get_generator
             from app.db.session import get_sessionmaker
             from app.workers.sweeper import run_forever
@@ -54,7 +56,7 @@ def create_app() -> FastAPI:
             tasks.append(
                 asyncio.create_task(run_forever(get_sessionmaker(), get_generator(), settings.gemini_text_model))
             )
-        if settings.env != "test" and settings.phone_calls_enabled:  # the bulk calling queue
+        if loops and settings.phone_calls_enabled:  # the bulk calling queue
             from app.db.session import get_sessionmaker
             from app.services import bulk_jobs_service
 
@@ -107,5 +109,8 @@ def create_app() -> FastAPI:
     ):
         api_v1.include_router(r)
     app.include_router(api_v1)
-    app.include_router(internal.router)  # /internal: never routed through public nginx
+    # /internal: the agent's API, behind INTERNAL_API_TOKEN. The nginx image hides it; on Vercel the agent (hosted on
+    # LiveKit Cloud) reaches it over the internet, so the token is what protects it there.
+    app.include_router(internal.router)
+    app.include_router(cron.router)  # /internal/cron: Vercel Schedules (off unless CRON_SECRET is set)
     return app

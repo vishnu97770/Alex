@@ -1,0 +1,15 @@
+# Not needed by the Vercel deployment (frontend/ and backend/ services; the agent runs on LiveKit Cloud).
+agent/
+infra/
+docker-compose*.yml
+backend/tests/
+backend/uploads/
+**/.venv
+**/node_modules
+**/__pycache__
+.env
+.env.*
+frontend/dist/
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache

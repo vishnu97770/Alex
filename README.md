@@ -282,7 +282,20 @@ The agent worker talks to `/internal/calls/...` (context, turns, events, summary
 
 ## ☁️ Deployment
 
-The app runs on [Railway](https://railway.com) as four services built from `infra/docker/`:
+**On free plans: Vercel + LiveKit Cloud + Neon.** The frontend and backend run as one [Vercel](https://vercel.com)
+project (`vercel.json`), the agent on LiveKit Cloud's agent hosting (`agent/Dockerfile`), and the database on
+[Neon](https://neon.com). The step-by-step guide, including moving the data off Railway, is
+[docs/deploy.md](docs/deploy.md).
+
+- On Vercel there are no background loops: the bulk-call queue moves on from requests, and a 15-minute schedule calls
+  `/internal/cron/tick` (needs `CRON_SECRET`).
+- Profile pictures are kept in the database. Migrations are run by hand: `DATABASE_URL=<unpooled URL> uv run alembic upgrade head`.
+- `backend/contracts/` and `agent/contracts/` are copies of `contracts/`, because each host builds one folder alone.
+  After changing a contract run `make contracts`; a test fails when a copy is out of date.
+
+### Railway / Docker
+
+The app also runs on [Railway](https://railway.com) (or anywhere with Docker) as four services built from `infra/docker/`:
 
 ```
             internet
@@ -316,12 +329,13 @@ The app runs on [Railway](https://railway.com) as four services built from `infr
 │   ├── src/voice_agent/   worker.py · bilingual.py (Hindi/English voices) · telephony.py (phone dialing)
 │   │                      providers/ (STT, LLM, TTS) · lifecycle/ (transcript, summary) · profile/
 │   └── scripts/           export_contracts.py (regenerates contracts/agent-profile.schema.json)
-├── backend/      FastAPI API, Postgres, Alembic migrations 0001–0008
+├── backend/      FastAPI API, Postgres, Alembic migrations 0001–0010; asgi.py is the entrypoint on Vercel
 │   └── app/      api/ · services/ (prompt, calls, bulk queue, dashboard) · scripts/ (Twilio setup) · workers/
 ├── frontend/     React 18 + Redux Toolkit + Vite: pages/, components/ (shared UI), features/ (call, transcript, bulk, landing), lib/
 ├── contracts/    JSON schemas shared by backend and agent (agent profile, call summary) + summary prompt
-├── infra/        Dockerfiles and the nginx template used on Railway
-└── docs/         Architecture notes, decision records (adr/), phone-call runbook
+├── infra/        Dockerfiles and the nginx template used by docker-compose and Railway
+├── vercel.json   Vercel: frontend and backend services, routes, the 15-minute schedule
+└── docs/         Architecture notes, decision records (adr/), phone-call runbook, deploy.md (Vercel + LiveKit + Neon)
 ```
 
 <details>

@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, ForeignKey, Index, Integer, String, Text, Uuid, text
+from sqlalchemy import Date, ForeignKey, Index, Integer, LargeBinary, String, Text, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, CreatedMixin, utcnow
@@ -19,6 +19,17 @@ class User(Base, CreatedMixin):
     avatar_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     avatar_updated_at: Mapped[datetime | None] = mapped_column(nullable=True)
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), unique=True)
+
+
+class UserAvatar(Base):
+    """A user's profile picture (at most AVATAR_MAX_BYTES). Kept in the database rather than on disk, so the backend
+    can run where servers have no disk of their own (Vercel). `User.avatar_path` still says whether there is one."""
+
+    __tablename__ = "user_avatars"
+    uid: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.uid", ondelete="CASCADE"), primary_key=True)
+    media_type: Mapped[str] = mapped_column(String(20))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class Agent(Base, CreatedMixin):

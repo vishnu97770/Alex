@@ -4,16 +4,22 @@ A background loop (`run_forever`) calls `tick` every few seconds. Each tick firs
 then, for running jobs, places the next call when the agent is free and no other bulk call is in progress (one call
 at a time keeps the agent worker inside its memory limit). A patient's full number is kept only until their call
 ends; only its last four digits are ever returned.
+
+Where no loop runs (Vercel, BACKGROUND_LOOPS off), `nudge` calls `tick` from the requests that change the queue: a call
+ending, a run starting or resuming, the Bulk Call pop-up checking progress, and the scheduled /internal/cron/tick.
+Ticks can then overlap, so each takes a database-wide lock first and gives way if another tick holds it.
 """
 
 import asyncio
 import logging
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.errors import AppError, Conflict, NotFound
@@ -27,6 +33,7 @@ log = logging.getLogger("bulk")
 ACTIVE = ("running", "paused")
 STALE_CALL = timedelta(minutes=30)  # a call that never reported its end is treated as lost (as agent_service does)
 MAX_CONCURRENT_CALLS = 1
+TICK_LOCK = 0x42554C4B  # Postgres advisory lock key ("BULK"): one tick at a time across every process and instance
 
 
 def _aware(d: datetime) -> datetime:
@@ -195,8 +202,41 @@ async def _start_next(s: AsyncSession, settings: Settings, job: BulkJob) -> None
     pending.call_id = call.id
 
 
+@asynccontextmanager
+async def _tick_lock(s: AsyncSession) -> AsyncIterator[bool]:
+    """Yields whether this tick may run. On Postgres the lock is a transaction-level advisory lock held on a separate
+    connection, so it lasts through the commits `tick` makes on `s` and is released when that transaction ends (also
+    if the process dies). Transaction-level locks work through PgBouncer's transaction mode (Neon's pooled endpoint).
+    Other databases (SQLite in tests) are used by one process, so nothing can overlap there."""
+    engine = s.bind
+    if not isinstance(engine, AsyncEngine) or engine.dialect.name != "postgresql":
+        yield True
+        return
+    async with engine.connect() as conn:
+        try:
+            yield bool(await conn.scalar(select(func.pg_try_advisory_xact_lock(TICK_LOCK))))
+        finally:
+            await conn.rollback()
+
+
 async def tick(s: AsyncSession, settings: Settings, now: datetime | None = None) -> None:
-    now = now or datetime.now(UTC)
+    async with _tick_lock(s) as mine:
+        if mine:  # otherwise another tick is running right now and will do this work
+            await _tick(s, settings, now or datetime.now(UTC))
+
+
+async def nudge(s: AsyncSession, settings: Settings) -> None:
+    """Moves the queue on from a request when no background loop does (Vercel). Never fails that request."""
+    if settings.background_loops:
+        return
+    try:
+        await tick(s, settings)
+    except Exception:
+        log.exception("bulk calling tick failed")
+        await s.rollback()
+
+
+async def _tick(s: AsyncSession, settings: Settings, now: datetime) -> None:
     await _close_finished(s, now)
     await s.commit()
     if not settings.phone_calls_enabled:
