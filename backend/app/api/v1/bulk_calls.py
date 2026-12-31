@@ -45,15 +45,20 @@ async def start_bulk_call(
 ) -> dict[str, Any]:
     """Raw CSV bytes in the body: its valid rows are phoned one at a time by the user's agent."""
     job = await bulk_jobs_service.create_job(session, settings, user, await _read_csv(request), file_name)
+    await bulk_jobs_service.nudge(session, settings)  # place the first call now (where no background loop runs)
     return await bulk_jobs_service.job_out(session, job)
 
 
 @router.get("/current")
 async def current_bulk_call(
-    user: User = Depends(get_user_for_uid), session: AsyncSession = Depends(get_session)
+    user: User = Depends(get_user_for_uid),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any] | None:
     """The latest bulk run with each patient's status (only the last 4 digits of their number), or null."""
     job = await bulk_jobs_service.current(session, user.uid)
+    if job is not None and job.status == "running":
+        await bulk_jobs_service.nudge(session, settings)  # the pop-up's polling also moves the queue on
     return await bulk_jobs_service.job_out(session, job) if job else None
 
 
@@ -63,6 +68,9 @@ async def control_bulk_call(
     action: Literal["pause", "resume", "cancel"],
     user: User = Depends(get_user_for_uid),
     session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     job = await bulk_jobs_service.set_status(session, user.uid, job_id, action)
+    if action == "resume":
+        await bulk_jobs_service.nudge(session, settings)
     return await bulk_jobs_service.job_out(session, job)

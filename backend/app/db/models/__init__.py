@@ -1,4 +1,4 @@
-from app.db.models.accounts import Agent, CallLink, NextActionDone, ScreenTimeDaily, User
+from app.db.models.accounts import Agent, CallLink, NextActionDone, ScreenTimeDaily, User, UserAvatar
 from app.db.models.bulk import BulkJob, BulkJobItem
 from app.db.models.core import (
     AgentProfile,
@@ -24,5 +24,6 @@ __all__ = [
     "NextActionDone",
     "ScreenTimeDaily",
     "User",
+    "UserAvatar",
     "Workspace",
 ]

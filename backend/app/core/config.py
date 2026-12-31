@@ -1,14 +1,37 @@
 """Typed settings. Fails fast at startup listing missing variable *names* only."""
 
+import os
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class ConfigError(RuntimeError):
     pass
+
+
+def on_vercel() -> bool:
+    """Vercel sets VERCEL=1 in its builds and functions."""
+    return bool(os.environ.get("VERCEL"))
+
+
+def asyncpg_url(url: str) -> str:
+    """The asyncpg form of a Postgres URL. Neon and Vercel's Neon integration hand out libpq URLs
+    (`postgresql://...?sslmode=require&channel_binding=require`), which asyncpg can't read as they are."""
+    scheme, sep, rest = url.partition("://")
+    if not sep or scheme not in ("postgres", "postgresql", "postgresql+asyncpg"):
+        return url  # e.g. sqlite+aiosqlite in tests
+    parts = urlsplit("postgresql+asyncpg://" + rest)
+    query: list[tuple[str, str]] = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        if key == "sslmode":
+            query.append(("ssl", value))  # asyncpg's name for it, same values (require, verify-full, ...)
+        elif key != "channel_binding":  # a libpq-only option
+            query.append((key, value))
+    return urlunsplit(parts._replace(query=urlencode(query)))
 
 
 class Settings(BaseSettings):
@@ -57,6 +80,18 @@ class Settings(BaseSettings):
     bulk_call_interval_seconds: float = Field(default=5.0, gt=0)  # how often the bulk queue looks for the next call
     summary_webhook_url: str = ""
     summary_webhook_secret: str = ""
+
+    # Hosting. On a server that stays up (Docker, Railway, local) the call-summary safety net and the bulk calling
+    # queue run as loops inside the process. On Vercel an instance runs only while it serves requests, so the loops are
+    # off: requests that change a call or a bulk run move the queue on, and a schedule calls /internal/cron/tick.
+    background_loops: bool = Field(default_factory=lambda: not on_vercel())
+    cron_secret: str = ""  # Vercel Schedules send `Authorization: Bearer <CRON_SECRET>`; empty turns the endpoint off
+    trust_forwarded_for: bool = Field(default_factory=on_vercel)  # rate limits key on X-Forwarded-For (Vercel sets it)
+
+    @field_validator("database_url")
+    @classmethod
+    def _asyncpg_database_url(cls, v: str) -> str:
+        return asyncpg_url(v)
 
     @property
     def phone_calls_enabled(self) -> bool:

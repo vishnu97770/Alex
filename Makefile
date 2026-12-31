@@ -1,4 +1,4 @@
-.PHONY: dev infra test lint build up down migrate
+.PHONY: dev infra test lint build up down migrate contracts
 infra:
 	docker compose -f docker-compose.dev.yml up -d --wait
 migrate:
@@ -17,3 +17,5 @@ up:
 	docker compose up -d --build --wait
 down:
 	docker compose down
+contracts:  # copy the contracts the backend and agent read at runtime into their folders (Vercel and LiveKit Cloud build each folder alone)
+	for d in backend agent; do mkdir -p $$d/contracts && cp contracts/call-summary.schema.json contracts/summary_prompt.txt $$d/contracts/; done

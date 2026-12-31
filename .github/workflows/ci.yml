@@ -27,3 +27,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -f infra/docker/backend.Dockerfile .
       - run: docker build -f infra/docker/agent.Dockerfile .
+      - run: docker build agent  # agent/Dockerfile, the image LiveKit Cloud builds

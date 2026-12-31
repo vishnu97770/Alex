@@ -1,0 +1,10 @@
+# Kept out of the image (and out of the upload `lk agent deploy` makes).
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.env
+.env.*
+tests
+livekit.toml
