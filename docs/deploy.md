@@ -10,14 +10,14 @@ that reset (see [Limits](#limits)). `docker compose up` and the Railway setup in
                └─ everything else           ──▶ frontend service  (the Vite build)
  backend ──▶ Neon Postgres (DATABASE_URL, pooled)         backend ──▶ LiveKit Cloud API (rooms, dispatch, phone)
  agent on LiveKit Cloud ──▶ https://<domain>/internal/*  (INTERNAL_API_TOKEN)
- Vercel Schedule, every 15 min ──▶ POST /internal/cron/tick  (CRON_SECRET)
+ Vercel Schedule, hourly      ──▶ POST /internal/cron/tick  (CRON_SECRET)
 ```
 
 What is different on Vercel (all automatic, because Vercel sets `VERCEL=1`):
 
 - **No background loops.** A Vercel instance runs only while it serves requests. The bulk-call queue moves on when a call
   ends, when a run starts or resumes, and while the Bulk Call pop-up checks progress. The missing-summary safety net and
-  a catch-all queue step run from the 15-minute schedule. A database lock keeps two of these from placing a call at once.
+  a catch-all queue step run from the hourly schedule. A database lock keeps two of these from placing a call at once.
 - **Profile pictures are stored in the database** (migration 0010), since Vercel servers have no disk of their own.
 - **Rate limits use `X-Forwarded-For`**, which Vercel sets to the caller's address and which callers can't fake.
 - **Neon URLs work as they are.** `postgresql://...?sslmode=require&channel_binding=require` is converted for asyncpg.
@@ -85,7 +85,7 @@ Add each with `vercel env add <NAME> production` (it asks for the value, so it s
 | `ENV` | `prod` (secure cookies) |
 | `APP_ORIGIN` | `https://<project>.vercel.app`, or your own domain |
 | `INTERNAL_API_TOKEN`, `WORKSPACE_COOKIE_SECRET`, `AUTH_JWT_SECRET` | secrets (the agent gets the same `INTERNAL_API_TOKEN`) |
-| `CRON_SECRET` | a secret; Vercel sends it with the 15-minute schedule |
+| `CRON_SECRET` | a secret; Vercel sends it with the hourly schedule |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | the LiveKit project |
 | `AGENT_NAME` | `voice-agent-cloud` (see step 6: not the Railway agent's name) |
 | `GEMINI_API_KEY` (and `GEMINI_TEXT_MODEL`, `GEMINI_FALLBACK_MODELS` if you changed them) | Google AI Studio |
@@ -151,9 +151,13 @@ When everything above works: delete the Railway services (or let the trial lapse
 ## Limits
 
 - **Vercel Hobby:** for non-commercial use only. Functions run at most 300 s; request bodies 4.5 MB (the app's CSVs are
-  ≤ 1 MB and pictures ≤ 2 MB). Schedules run at most every 15 minutes, up to 15 minutes late.
+  ≤ 1 MB and pictures ≤ 2 MB). Schedules run at most every 15 minutes, up to 15 minutes late. This one runs
+  hourly: each run wakes the Neon database, which then stays on for 5 minutes, so every 15 minutes would use about
+  60 of Neon's 100 free compute-hours a month, and hourly about 15. Requests already move the bulk-call queue; the
+  run is a safety net.
 - **LiveKit Cloud Build:** 1,000 agent-session minutes a month (shared by your free projects; then calls are refused
-  until the 1st), 5 calls at once, and the agent may sleep when idle, so a call after a quiet spell waits 10–20 s for it.
+  until the 1st), 5 calls at once, and the agent may sleep when idle, so a call after a quiet spell waits 20–30 s for it (the
+  call page says so after 5 s).
   The LiveKit Inference voices (the Hindi ones) have a monthly allowance too. LiveKit Cloud ignores the agent's own
   memory-based load check (`worker_load`; the log says "custom load_fnc is not supported") and balances calls itself.
 - **Neon Free:** 0.5–1 GB of storage per project; the database sleeps after 5 idle minutes, so the first request after
