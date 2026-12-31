@@ -1,5 +1,5 @@
 """Scheduled work for hosts without background loops (Vercel). A Vercel Schedule POSTs /internal/cron/tick every
-15 minutes with `Authorization: Bearer <CRON_SECRET>`; see vercel.json. Elsewhere the loops in main.py do this."""
+hour with `Authorization: Bearer <CRON_SECRET>`; see vercel.json. Elsewhere the loops in main.py do this."""
 
 import hmac
 import logging

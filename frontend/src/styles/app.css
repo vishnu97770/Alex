@@ -1274,6 +1274,12 @@ a.button.primary {
   flex-wrap: wrap;
   justify-content: center;
 }
+.controls .wake-hint {
+  margin: 0 auto;
+  max-width: 36ch;
+  text-align: center;
+  font-size: 0.9rem;
+}
 .dot {
   width: 10px;
   height: 10px;

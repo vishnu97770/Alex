@@ -289,7 +289,7 @@ project (`vercel.json`), the agent on LiveKit Cloud's agent hosting (`agent/Dock
 [Neon](https://neon.com). The step-by-step guide, including moving the data off Railway, is
 [docs/deploy.md](docs/deploy.md).
 
-- On Vercel there are no background loops: the bulk-call queue moves on from requests, and a 15-minute schedule calls
+- On Vercel there are no background loops: the bulk-call queue moves on from requests, and an hourly schedule calls
   `/internal/cron/tick` (needs `CRON_SECRET`).
 - Profile pictures are kept in the database. Migrations are run by hand: `DATABASE_URL=<unpooled URL> uv run alembic upgrade head`.
 - `backend/contracts/` and `agent/contracts/` are copies of `contracts/`, because each host builds one folder alone.
@@ -336,7 +336,7 @@ The app also runs on [Railway](https://railway.com) (or anywhere with Docker) as
 ├── frontend/     React 18 + Redux Toolkit + Vite: pages/, components/ (shared UI), features/ (call, transcript, bulk, landing), lib/
 ├── contracts/    JSON schemas shared by backend and agent (agent profile, call summary) + summary prompt
 ├── infra/        Dockerfiles and the nginx template used by docker-compose and Railway
-├── vercel.json   Vercel: frontend and backend services, routes, the 15-minute schedule
+├── vercel.json   Vercel: frontend and backend services, routes, the hourly schedule
 └── docs/         Architecture notes, decision records (adr/), phone-call runbook, deploy.md (Vercel + LiveKit + Neon)
 ```
 

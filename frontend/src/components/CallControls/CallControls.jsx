@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '../../api/api'
 import { useAppSelector } from '../../app/hooks'
@@ -20,6 +20,22 @@ const PHONE_LABEL = {
     active: 'On the phone',
     hangup: 'The patient hung up',
 }
+
+// An agent that has been idle is started again for the next call (LiveKit Cloud's free plan stops it when idle), so
+// the first call after a quiet spell can wait 20-30 s. After this long, say so instead of leaving a bare "Waiting".
+export const WAKE_HINT_AFTER_MS = 5000
+export const WAKE_HINT = 'The agent is waking up. The first call after a quiet spell can take up to 30 seconds.'
+
+function useSlowAgent(status) {
+    const [slow, setSlow] = useState(false)
+    useEffect(() => {
+        setSlow(false)
+        if (status !== 'waiting_for_agent') return undefined
+        const timer = setTimeout(() => setSlow(true), WAKE_HINT_AFTER_MS)
+        return () => clearTimeout(timer)
+    }, [status])
+    return slow && status === 'waiting_for_agent'
+}
 export default function CallControls({ backTo }) {
     const { status, muted, error, mode, phoneStatus } = useAppSelector((s) => s.call)
     const phone = mode === 'phone'
@@ -27,6 +43,7 @@ export default function CallControls({ backTo }) {
     const [restartError, setRestartError] = useState(null)
     const [restarting, setRestarting] = useState(false)
     const live = LIVE.includes(status)
+    const slowAgent = useSlowAgent(status)
     const callAgain = async () => {
         setRestartError(null)
         setRestarting(true)
@@ -54,6 +71,7 @@ export default function CallControls({ backTo }) {
                         : LABEL[status]}
                 </span>
             </div>
+            {slowAgent && <p className="muted wake-hint">{WAKE_HINT}</p>}
             <div className="row">
                 {!live && (
                     <>
