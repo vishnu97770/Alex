@@ -5,13 +5,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # this action publishes full version tags only
       - run: cd backend && uv sync && uv run ruff check . && uv run mypy app && uv run pytest -q
   agent:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # this action publishes full version tags only
       - run: cd agent && uv sync && uv run ruff check . && uv run pytest -q
   frontend:
     runs-on: ubuntu-latest
